@@ -256,7 +256,7 @@ function Dashboard() {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem variant="destructive" onClick={() => removeNote(note.id)}>
+                        <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
                           <Trash2 className="h-4 w-4" />
                           Delete note
                         </DropdownMenuItem>
@@ -322,7 +322,7 @@ function Dashboard() {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem variant="destructive" onClick={() => removeNote(note.id)}>
+                      <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
                         <Trash2 className="h-4 w-4" />
                         Delete note
                       </DropdownMenuItem>
