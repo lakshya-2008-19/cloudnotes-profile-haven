@@ -27,10 +27,6 @@ interface NewNoteModalProps {
   onSaved: () => void;
 }
 
-const TOOLBAR: { label: string; icon: typeof Bold; before: string; after: string }[] = [
-  { label: "H1", icon: null, before: "# ", after: "" },
-  { label: "H2", icon: null, icon: undefined, before: "## ", after: "" },
-] as never; // replaced below — kept simple with explicit render
 
 export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps) {
   const [title, setTitle] = useState("");
