@@ -1,24 +1,342 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+  Bookmark,
+  Cloud,
+  Folder,
+  LayoutGrid,
+  List,
+  MoreVertical,
+  Paperclip,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import {
+  deleteNote,
+  excerptOf,
+  getAuth,
+  getNotes,
+  getProfile,
+  NOTE_CATEGORIES,
+  type Note,
+  type Profile,
+} from "@/lib/cloudnotes";
+import { AppSidebar } from "@/components/AppSidebar";
+import { EditProfileModal } from "@/components/EditProfileModal";
+import { NewNoteModal } from "@/components/NewNoteModal";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "CloudNotes — My Study Notes" },
+      {
+        name: "description",
+        content:
+          "CloudNotes study dashboard: organize Azure, algorithm and database notes in folders, and keep your profile in sync.",
+      },
+      { property: "og:title", content: "CloudNotes — My Study Notes" },
+      {
+        property: "og:description",
+        content: "Organize your study notes in subject folders with CloudNotes.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+      },
+    ],
+  }),
+  component: Dashboard,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+const FOLDER_TONE: Record<string, { icon: string; chip: string }> = {
+  "Azure Services": { icon: "text-folder-blue", chip: "bg-folder-blue/10 text-folder-blue" },
+  Algorithms: { icon: "text-folder-purple", chip: "bg-folder-purple/10 text-folder-purple" },
+  Databases: { icon: "text-folder-green", chip: "bg-folder-green/10 text-folder-green" },
+  "General Study": { icon: "text-folder-amber", chip: "bg-folder-amber/10 text-folder-amber" },
+};
+
+function Dashboard() {
+  const navigate = useNavigate();
+  const [hydrated, setHydrated] = useState(false);
+  const [profile, setProfile] = useState<Profile>({
+    name: "Guest Wanderer",
+    avatar: "",
+    preset: "knight",
+  });
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [search, setSearch] = useState("");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [activeFolder, setActiveFolder] = useState<string | null>(null);
+  const [newNoteOpen, setNewNoteOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+
+  function refresh() {
+    setProfile(getProfile());
+    setNotes(getNotes());
+  }
+
+  useEffect(() => {
+    refresh();
+    setHydrated(true);
+  }, []);
+
+  // Toggle state between Login View and Dashboard View.
+  useEffect(() => {
+    if (hydrated && !getAuth()) void navigate({ to: "/login", replace: true });
+  }, [hydrated, navigate]);
+
+  const folderCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const note of notes) counts[note.category] = (counts[note.category] ?? 0) + 1;
+    return counts;
+  }, [notes]);
+
+  const visibleNotes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return notes
+      .filter((n) => (activeFolder ? n.category === activeFolder : true))
+      .filter((n) =>
+        q
+          ? n.title.toLowerCase().includes(q) ||
+            n.body.toLowerCase().includes(q) ||
+            n.tags.some((t) => t.toLowerCase().includes(q))
+          : true,
+      );
+  }, [notes, search, activeFolder]);
+
+  function removeNote(id: string) {
+    deleteNote(id);
+    refresh();
+    toast("Note moved to Trash");
+  }
+
+  if (!hydrated) {
+    return <div className="min-h-screen bg-background" />;
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
+    <div className="flex min-h-screen bg-background">
+      <AppSidebar
+        profile={profile}
+        noteCount={notes.length}
+        folderCounts={folderCounts}
+        activeFolder={activeFolder}
+        onSelectFolder={setActiveFolder}
+        onOpenProfile={() => setProfileOpen(true)}
       />
+
+      <main className="min-w-0 flex-1 px-8 py-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight">My Study Notes</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Dashboard / {activeFolder ?? "All Notes"}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="relative w-72">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search notes, tags, or folders..."
+                className="pl-9"
+              />
+            </div>
+            <Button onClick={() => setNewNoteOpen(true)}>
+              <Plus className="h-4 w-4" />
+              New Note
+            </Button>
+            <div className="flex rounded-lg border border-border bg-card p-1">
+              <button
+                type="button"
+                onClick={() => setView("grid")}
+                aria-label="Grid view"
+                className={cn(
+                  "rounded-md p-1.5 transition-colors",
+                  view === "grid" ? "bg-primary/10 text-primary" : "text-muted-foreground",
+                )}
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("list")}
+                aria-label="List view"
+                className={cn(
+                  "rounded-md p-1.5 transition-colors",
+                  view === "list" ? "bg-primary/10 text-primary" : "text-muted-foreground",
+                )}
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Subject folders */}
+        <section className="mt-6">
+          <h2 className="text-xl font-bold">Subject Folders</h2>
+          <div className="mt-3 flex flex-wrap gap-4">
+            {NOTE_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveFolder(activeFolder === cat ? null : cat)}
+                className={cn(
+                  "flex min-w-56 items-center gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md",
+                  activeFolder === cat ? "border-primary ring-2 ring-ring" : "border-border",
+                )}
+              >
+                <Folder className={cn("h-6 w-6", FOLDER_TONE[cat]?.icon)} />
+                <span className="font-semibold">{cat}</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {folderCounts[cat] ?? 0} notes
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="flex min-w-40 items-center justify-center rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+            >
+              Add New
+            </button>
+          </div>
+        </section>
+
+        {/* Notes */}
+        <section className="mt-6 pb-10">
+          <h2 className="text-xl font-bold">Recent Notes</h2>
+          {visibleNotes.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
+              No notes match this view yet. Create your first one with “New Note”.
+            </p>
+          ) : view === "grid" ? (
+            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {visibleNotes.map((note) => (
+                <article
+                  key={note.id}
+                  className="relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <div className="absolute right-3 top-3 flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Bookmark note"
+                      className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <Bookmark className="h-4 w-4" />
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Note actions"
+                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
+                          <Trash2 className="h-4 w-4" />
+                          Delete note
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 self-start rounded-full bg-folder-green/10 px-2 py-0.5 text-[11px] font-semibold text-folder-green">
+                    <Cloud className="h-3 w-3" />
+                    Saved to Azure ✓
+                  </span>
+
+                  <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>
+                  {note.tags[0] && (
+                    <span
+                      className={cn(
+                        "mt-1.5 inline-flex self-start rounded-md px-2 py-0.5 text-xs font-semibold",
+                        FOLDER_TONE[note.category]?.chip ?? "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      #{note.tags[0]}
+                    </span>
+                  )}
+                  <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">
+                    {excerptOf(note.body)}
+                  </p>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+                    <span>
+                      Modified{" "}
+                      {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Paperclip className="h-3.5 w-3.5" />
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 divide-y divide-border rounded-xl border border-border bg-card">
+              {visibleNotes.map((note) => (
+                <div key={note.id} className="flex items-center gap-4 px-4 py-3">
+                  <Folder className={cn("h-5 w-5 shrink-0", FOLDER_TONE[note.category]?.icon)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{note.title}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {excerptOf(note.body, 90)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Note actions"
+                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <MoreVertical className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
+                        <Trash2 className="h-4 w-4" />
+                        Delete note
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      <NewNoteModal open={newNoteOpen} onOpenChange={setNewNoteOpen} onSaved={refresh} />
+      <EditProfileModal open={profileOpen} onOpenChange={setProfileOpen} onSaved={setProfile} />
     </div>
   );
 }
