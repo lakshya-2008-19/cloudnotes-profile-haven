@@ -177,3 +177,63 @@
 .card-rise {
   animation: card-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* ---------- Fortress dashboard surfaces ---------- */
+
+.parchment-panel {
+  background: linear-gradient(165deg, var(--fortress-parchment) 0%, var(--fortress-parchment-deep) 100%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--fortress-gold) 40%, transparent),
+    inset 0 0 30px color-mix(in oklab, var(--fortress-ink) 10%, transparent);
+}
+
+.parchment-tile {
+  background: linear-gradient(160deg, var(--fortress-parchment) 0%, var(--fortress-parchment-deep) 100%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--fortress-gold) 32%, transparent),
+    0 10px 24px -14px oklch(0 0 0 / 60%);
+}
+
+.parchment-hover:hover {
+  background-color: color-mix(in oklab, var(--fortress-ink) 8%, transparent);
+}
+
+.fortress-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 2px solid var(--fortress-gold);
+  background: linear-gradient(180deg, var(--fortress-steel), oklch(0.35 0.08 258));
+  color: oklch(0.98 0.005 240);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 20px -10px oklch(0 0 0 / 70%);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+.fortress-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+.fortress-btn:active {
+  transform: translateY(0);
+}
+
+.fortress-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1.5px solid color-mix(in oklab, var(--fortress-ink) 40%, transparent);
+  background: transparent;
+  color: var(--fortress-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background 120ms ease;
+}
+.fortress-btn-ghost:hover {
+  background: color-mix(in oklab, var(--fortress-ink) 10%, transparent);
+}
