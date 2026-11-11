@@ -1,6 +1,11 @@
 import { useRef, useState } from "react";
-import { Bold, Code, Italic, Link2 } from "lucide-react";
+import { Bold, Code, FileText, Italic, Link2, Paperclip, X } from "lucide-react";
 import { addNote, NOTE_CATEGORIES } from "@/lib/cloudnotes";
+import {
+  MAX_NOTE_ATTACHMENT_SIZE,
+  validateNoteAttachmentFile,
+  type NoteAttachment,
+} from "@/lib/note-attachments";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,8 +38,31 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
   const [category, setCategory] = useState<string>(NOTE_CATEGORIES[0]);
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
+  const [attachment, setAttachment] = useState<NoteAttachment | undefined>();
   const [error, setError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  function handleAttachment(file: File | undefined) {
+    if (!file) return;
+    const validationError = validateNoteAttachmentFile(file);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setAttachment({ name: file.name, size: file.size, dataUrl: reader.result });
+        setError("");
+      } else {
+        setError("This document could not be read. Please try another file.");
+      }
+    };
+    reader.onerror = () => setError("This document could not be read. Please try another file.");
+    reader.readAsDataURL(file);
+  }
 
   function wrapSelection(before: string, after: string) {
     const el = bodyRef.current;
@@ -62,10 +90,12 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
         .split(",")
         .map((t) => t.trim().replace(/^#/, ""))
         .filter(Boolean),
+      ...(attachment ? { attachment } : {}),
     });
     setTitle("");
     setBody("");
     setTags("");
+    setAttachment(undefined);
     setError("");
     onSaved();
     onOpenChange(false);
@@ -148,6 +178,48 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
               onChange={(e) => setTags(e.target.value)}
               placeholder="e.g. #Azure, #Database (comma separated)"
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Document attachment <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={(event) => {
+                handleAttachment(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+            {attachment ? (
+              <div className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
+                <FileText className="h-4 w-4 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 truncate text-sm" title={attachment.name}>
+                  {attachment.name}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {(attachment.size / 1024).toFixed(0)} KB
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Remove attachment"
+                  onClick={() => setAttachment(undefined)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
+                <Paperclip className="h-4 w-4" />
+                Add PDF or Word document
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground">
+              PDF, DOC, or DOCX · up to {MAX_NOTE_ATTACHMENT_SIZE / (1024 * 1024)} MB · stored on this device
+            </p>
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}

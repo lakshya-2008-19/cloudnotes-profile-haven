@@ -1,3 +1,5 @@
+import type { NoteAttachment } from "@/lib/note-attachments";
+
 /**
  * Local-only data layer for CloudNotes.
  * Profile and notes live in localStorage; nothing leaves the browser.
@@ -18,6 +20,7 @@ export interface Note {
   category: string;
   body: string;
   tags: string[];
+  attachment?: NoteAttachment;
   updatedAt: number;
 }
 
@@ -123,7 +126,9 @@ export function saveNotes(notes: Note[]) {
   localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
 }
 
-export function addNote(input: Pick<Note, "title" | "category" | "body" | "tags">): Note {
+export function addNote(
+  input: Pick<Note, "title" | "category" | "body" | "tags" | "attachment">,
+): Note {
   const note: Note = { ...input, id: `n_${Date.now()}`, updatedAt: Date.now() };
   saveNotes([note, ...getNotes()]);
   return note;

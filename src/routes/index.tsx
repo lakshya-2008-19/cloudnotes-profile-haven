@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Bookmark,
   Cloud,
+  FileText,
   Folder,
   LayoutGrid,
   List,
@@ -284,13 +285,27 @@ function Dashboard() {
                     {excerptOf(note.body)}
                   </p>
 
+                  {note.attachment && (
+                    <a
+                      href={note.attachment.dataUrl}
+                      download={note.attachment.name}
+                      className="mt-3 inline-flex max-w-full items-center gap-2 self-start text-sm font-medium text-primary hover:underline"
+                      title={`Download ${note.attachment.name}`}
+                    >
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{note.attachment.name}</span>
+                    </a>
+                  )}
+
                   <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
                     <span>
                       Modified{" "}
                       {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
                     </span>
                     <div className="flex items-center gap-2">
-                      <Paperclip className="h-3.5 w-3.5" />
+                      {note.attachment ? (
+                        <Paperclip className="h-3.5 w-3.5" aria-label="Has attachment" />
+                      ) : null}
                       <MoreVertical className="h-3.5 w-3.5" />
                     </div>
                   </div>
@@ -308,6 +323,17 @@ function Dashboard() {
                       {excerptOf(note.body, 90)}
                     </p>
                   </div>
+                  {note.attachment && (
+                    <a
+                      href={note.attachment.dataUrl}
+                      download={note.attachment.name}
+                      aria-label={`Download ${note.attachment.name}`}
+                      title={`Download ${note.attachment.name}`}
+                      className="shrink-0 rounded-md p-1 text-primary hover:bg-accent"
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </a>
+                  )}
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
                   </span>
