@@ -24,6 +24,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The API has its own package.json; its tests need @azure/functions installed.
+      - name: Install API dependencies
+        run: npm ci --prefix api
+
       - name: Test
         run: bun run test
 
