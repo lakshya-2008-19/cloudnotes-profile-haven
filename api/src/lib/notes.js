@@ -1,0 +1,262 @@
+"use strict";
+
+/**
+ * CloudNotes notes service (pure logic, no Azure Functions imports).
+ *
+ * The Supabase client is injected so the same code runs in Azure Functions and in tests.
+ * Every query is scoped to `owner_id`, which comes from the Static Web Apps sign-in
+ * (`x-ms-client-principal`), never from the request body.
+ */
+
+const crypto = require("node:crypto");
+
+const TABLE = "cn_notes";
+const BUCKET = "note-attachments";
+const SIGNED_URL_SECONDS = 60 * 60;
+const LIST_LIMIT = 500;
+
+// Keep these rules in sync with src/lib/note-attachments.ts (the SWA API deploys on its own,
+// so it cannot import from the app source).
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx"];
+const CATEGORIES = ["Azure Services", "Algorithms", "Databases", "General Study"];
+
+const MAX_TITLE = 200;
+const MAX_BODY = 20000;
+const MAX_TAGS = 10;
+const MAX_TAG_LENGTH = 40;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = "HttpError";
+    this.status = status;
+  }
+}
+
+/* ---------- identity ---------- */
+
+/**
+ * Decode the `x-ms-client-principal` header that Azure Static Web Apps adds to API calls.
+ * Returns null unless the caller is signed in.
+ */
+function parsePrincipal(headerValue) {
+  if (!headerValue || typeof headerValue !== "string") return null;
+  try {
+    const principal = JSON.parse(Buffer.from(headerValue, "base64").toString("utf8"));
+    const roles = Array.isArray(principal.userRoles) ? principal.userRoles : [];
+    if (typeof principal.userId !== "string" || !principal.userId) return null;
+    if (!roles.includes("authenticated")) return null;
+    return {
+      userId: principal.userId,
+      name: typeof principal.userDetails === "string" ? principal.userDetails : "",
+      provider: typeof principal.identityProvider === "string" ? principal.identityProvider : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- validation ---------- */
+
+function safeFileName(name) {
+  const base = String(name).split(/[\\/]/).pop() || "";
+  const cleaned = base
+    .replace(/[^A-Za-z0-9._ -]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(-120);
+}
+
+function hasExpectedSignature(buffer, extension) {
+  if (extension === ".pdf") return buffer.subarray(0, 4).toString("latin1") === "%PDF";
+  if (extension === ".docx") return buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK" zip container
+  if (extension === ".doc") {
+    return buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0; // OLE2
+  }
+  return false;
+}
+
+function parseAttachment(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object") throw new HttpError(400, "Attachment is invalid.");
+
+  const name = safeFileName(raw.name ?? "");
+  const dot = name.lastIndexOf(".");
+  const extension = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+  if (!ATTACHMENT_EXTENSIONS.includes(extension)) {
+    throw new HttpError(400, "Choose a PDF or Word document (.doc or .docx).");
+  }
+
+  const match = /^data:[^;,]*(?:;[^;,]*)*;base64,([A-Za-z0-9+/=\s]+)$/.exec(
+    String(raw.dataUrl ?? ""),
+  );
+  if (!match) throw new HttpError(400, "Attachment data is invalid.");
+
+  const bytes = Buffer.from(match[1], "base64");
+  if (bytes.length === 0) throw new HttpError(400, "Attachment is empty.");
+  if (bytes.length > MAX_ATTACHMENT_BYTES) {
+    throw new HttpError(413, "This file is too large. Choose a document under 2 MB.");
+  }
+  if (!hasExpectedSignature(bytes, extension)) {
+    throw new HttpError(400, "The file contents do not match its type.");
+  }
+
+  return { name, extension, bytes };
+}
+
+function parseNewNote(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new HttpError(400, "Request body must be a JSON object.");
+  }
+
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title) throw new HttpError(400, "Give your note a title before saving.");
+  if (title.length > MAX_TITLE)
+    throw new HttpError(400, `Title must be ${MAX_TITLE} characters or fewer.`);
+
+  if (!CATEGORIES.includes(input.category)) throw new HttpError(400, "Unknown category.");
+
+  const body = typeof input.body === "string" ? input.body.trim() : "";
+  if (body.length > MAX_BODY)
+    throw new HttpError(400, `Note body must be ${MAX_BODY} characters or fewer.`);
+
+  const rawTags = input.tags === undefined ? [] : input.tags;
+  if (!Array.isArray(rawTags) || rawTags.some((tag) => typeof tag !== "string")) {
+    throw new HttpError(400, "Tags must be a list of text values.");
+  }
+  const tags = rawTags
+    .map((tag) => tag.trim().replace(/^#/, "").trim())
+    .filter(Boolean)
+    .slice(0, MAX_TAGS)
+    .map((tag) => tag.slice(0, MAX_TAG_LENGTH));
+
+  return {
+    title,
+    category: input.category,
+    body,
+    tags,
+    attachment: parseAttachment(input.attachment),
+  };
+}
+
+/* ---------- service ---------- */
+
+function ownerFolder(userId) {
+  return userId.replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
+function toApiNote(row, signedUrl) {
+  const note = {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    body: row.body,
+    tags: row.tags ?? [],
+    updatedAt: Date.parse(row.updated_at),
+  };
+  if (row.attachment_path && signedUrl) {
+    note.attachment = { name: row.attachment_name, size: row.attachment_size, url: signedUrl };
+  }
+  return note;
+}
+
+function createNotesService(supabase) {
+  async function signUrls(rows) {
+    const paths = rows.map((row) => row.attachment_path).filter(Boolean);
+    const urls = new Map();
+    if (paths.length === 0) return urls;
+    const { data, error } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrls(paths, SIGNED_URL_SECONDS, { download: true });
+    if (error) throw error;
+    for (const entry of data ?? []) {
+      if (entry.path && entry.signedUrl) urls.set(entry.path, entry.signedUrl);
+    }
+    return urls;
+  }
+
+  return {
+    async list(userId) {
+      const { data, error } = await supabase
+        .from(TABLE)
+        .select("*")
+        .eq("owner_id", userId)
+        .order("updated_at", { ascending: false })
+        .limit(LIST_LIMIT);
+      if (error) throw error;
+      const rows = data ?? [];
+      const urls = await signUrls(rows);
+      return rows.map((row) => toApiNote(row, urls.get(row.attachment_path)));
+    },
+
+    async create(userId, input) {
+      const note = parseNewNote(input);
+      const id = crypto.randomUUID();
+
+      let attachmentPath = null;
+      if (note.attachment) {
+        attachmentPath = `${ownerFolder(userId)}/${id}/${note.attachment.name}`;
+        const { error } = await supabase.storage
+          .from(BUCKET)
+          .upload(attachmentPath, note.attachment.bytes, {
+            contentType: "application/octet-stream",
+            upsert: false,
+          });
+        if (error) throw error;
+      }
+
+      const { data, error } = await supabase
+        .from(TABLE)
+        .insert({
+          id,
+          owner_id: userId,
+          title: note.title,
+          category: note.category,
+          body: note.body,
+          tags: note.tags,
+          attachment_name: note.attachment ? note.attachment.name : null,
+          attachment_path: attachmentPath,
+          attachment_size: note.attachment ? note.attachment.bytes.length : null,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        if (attachmentPath) await supabase.storage.from(BUCKET).remove([attachmentPath]);
+        throw error;
+      }
+
+      const urls = await signUrls([data]);
+      return toApiNote(data, urls.get(data.attachment_path));
+    },
+
+    async remove(userId, id) {
+      if (!UUID_RE.test(id)) throw new HttpError(404, "Note not found.");
+      const { data, error } = await supabase
+        .from(TABLE)
+        .delete()
+        .eq("id", id)
+        .eq("owner_id", userId)
+        .select();
+      if (error) throw error;
+      if (!data || data.length === 0) throw new HttpError(404, "Note not found.");
+
+      const paths = data.map((row) => row.attachment_path).filter(Boolean);
+      if (paths.length > 0) await supabase.storage.from(BUCKET).remove(paths);
+    },
+  };
+}
+
+module.exports = {
+  BUCKET,
+  CATEGORIES,
+  HttpError,
+  MAX_ATTACHMENT_BYTES,
+  TABLE,
+  createNotesService,
+  parseNewNote,
+  parsePrincipal,
+};

@@ -1,0 +1,131 @@
+import {
+  addNote as addLocalNote,
+  deleteNote as deleteLocalNote,
+  getNotes as getLocalNotes,
+  type AuthMode,
+  type Note,
+} from "@/lib/cloudnotes";
+
+/**
+ * Notes access for the dashboard.
+ *
+ * - "azure" sessions talk to the Static Web Apps managed API (/api), which stores notes in
+ *   Supabase on the user's behalf. The browser never sees a Supabase key.
+ * - "local" and "guest" sessions keep notes in localStorage, exactly as before.
+ */
+
+export type NewNoteInput = Pick<Note, "title" | "category" | "body" | "tags" | "attachment">;
+
+interface ApiNote {
+  id: string;
+  title: string;
+  category: string;
+  body: string;
+  tags: string[];
+  updatedAt: number;
+  attachment?: { name: string; size: number; url: string };
+}
+
+export class NotesApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "NotesApiError";
+    this.status = status;
+  }
+
+  /** The Azure session ended or was never valid, so the user must sign in again. */
+  get isSignedOut() {
+    return this.status === 401 || this.status === 403;
+  }
+}
+
+/** True when notes for this session are stored through the API rather than in the browser. */
+export function usesCloudNotes(mode: AuthMode | undefined): boolean {
+  return mode === "azure";
+}
+
+function fromApi(note: ApiNote): Note {
+  return {
+    id: note.id,
+    title: note.title,
+    category: note.category,
+    body: note.body,
+    tags: note.tags,
+    updatedAt: note.updatedAt,
+    ...(note.attachment
+      ? {
+          attachment: {
+            name: note.attachment.name,
+            size: note.attachment.size,
+            dataUrl: note.attachment.url,
+          },
+        }
+      : {}),
+  };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      credentials: "same-origin",
+      ...init,
+      headers: { Accept: "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new NotesApiError(0, "Could not reach CloudNotes. Check your connection and try again.");
+  }
+
+  if (!response.ok) {
+    let message = "";
+    try {
+      const payload = (await response.json()) as { error?: unknown };
+      if (typeof payload.error === "string") message = payload.error;
+    } catch {
+      // Non-JSON error body (for example a gateway page); fall through to the generic message.
+    }
+    throw new NotesApiError(
+      response.status,
+      message || "CloudNotes could not complete that request. Please try again.",
+    );
+  }
+
+  if (response.status === 204) return undefined;
+  return (await response.json()) as T;
+}
+
+export async function loadNotes(mode: AuthMode | undefined): Promise<Note[]> {
+  if (!usesCloudNotes(mode)) return getLocalNotes();
+  const payload = await request<{ notes: ApiNote[] }>("/api/notes");
+  return (payload?.notes ?? []).map(fromApi);
+}
+
+export async function createNote(mode: AuthMode | undefined, input: NewNoteInput): Promise<Note> {
+  if (!usesCloudNotes(mode)) {
+    try {
+      return addLocalNote(input);
+    } catch {
+      throw new NotesApiError(
+        0,
+        "This browser could not store the note. Try a smaller attachment or free some space.",
+      );
+    }
+  }
+  const payload = await request<{ note: ApiNote }>("/api/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!payload) throw new NotesApiError(500, "CloudNotes returned an empty response.");
+  return fromApi(payload.note);
+}
+
+export async function removeNote(mode: AuthMode | undefined, id: string): Promise<void> {
+  if (!usesCloudNotes(mode)) {
+    deleteLocalNote(id);
+    return;
+  }
+  await request(`/api/notes/${encodeURIComponent(id)}`, { method: "DELETE" });
+}

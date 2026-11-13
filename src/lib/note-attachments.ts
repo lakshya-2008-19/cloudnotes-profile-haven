@@ -4,6 +4,10 @@ export const NOTE_ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx"] as const;
 export interface NoteAttachment {
   name: string;
   size: number;
+  /**
+   * Where to read the file from: a `data:` URL for notes kept in this browser, or a short-lived
+   * signed `https:` URL for notes stored through the API. Both work as a download link.
+   */
   dataUrl: string;
 }
 

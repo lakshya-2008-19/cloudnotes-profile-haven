@@ -9,7 +9,15 @@ import {
   UserRound,
 } from "lucide-react";
 import fortressBg from "@/assets/fortress-bg.jpg";
-import { applyGuestProfile, getAuth, saveProfile, setAuth } from "@/lib/cloudnotes";
+import {
+  applyAzureSession,
+  applyGuestProfile,
+  clearAuth,
+  fetchAzurePrincipal,
+  getAuth,
+  saveProfile,
+  setAuth,
+} from "@/lib/cloudnotes";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -49,7 +57,24 @@ function LoginPage() {
 
   // Already sworn in? Head straight to the dashboard.
   useEffect(() => {
-    if (getAuth()) void navigate({ to: "/" });
+    let cancelled = false;
+    async function checkSession() {
+      // A real Azure sign-in (cookie set by Static Web Apps) takes priority over local flags.
+      const principal = await fetchAzurePrincipal();
+      if (cancelled) return;
+      if (principal) {
+        applyAzureSession(principal);
+        void navigate({ to: "/", replace: true });
+        return;
+      }
+      const auth = getAuth();
+      if (auth?.mode === "azure") clearAuth(); // flag left over from an expired Azure session
+      else if (auth) void navigate({ to: "/", replace: true });
+    }
+    void checkSession();
+    return () => {
+      cancelled = true;
+    };
   }, [navigate]);
 
   function enterFortress() {
@@ -57,7 +82,8 @@ function LoginPage() {
       setError("The gatekeeper needs both your ID and your access phrase.");
       return;
     }
-    setAuth("azure");
+    // Local-only mock sign-in: notes stay in this browser. Use the Azure button for synced notes.
+    setAuth("local");
     // First-time knights get their entered ID as their display name.
     if (!localStorage.getItem("userName")) {
       saveProfile({ name: knightId.trim(), avatar: "", preset: "knight" });

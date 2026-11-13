@@ -11,8 +11,10 @@
 
 # CloudNotes
 
-- All CloudNotes app state (auth session flag, profile, notes) is localStorage-only via `src/lib/cloudnotes.ts`; no backend is wired up. Keys: `cnAuth`, `userName`, `userAvatar`, `userAvatarPreset`, `cloudNotes`.
-- Authentication is a mock: any credentials sign in locally, the Azure SSO button links to the App Service Easy Auth endpoint `/.auth/login/aad`, and "Continue as Guest" applies a default guest profile.
+- Profile (`userName`, `userAvatar`, `userAvatarPreset`) and the auth flag (`cnAuth`) are always localStorage via `src/lib/cloudnotes.ts`. Notes depend on the session mode: `azure` sessions use the Static Web Apps managed API in `api/` (Supabase, server-side service-role key) through `src/lib/notes-service.ts`; `local` and `guest` sessions keep notes in localStorage (`cloudNotes`). Never import the Supabase client in the browser for notes, and never put the service-role key in a `VITE_` variable.
+- Authentication: the "Sign in with Azure" button goes to the Static Web Apps endpoint `/.auth/login/aad`; the `azure` flag is only trusted while `/.auth/me` reports a signed-in user. The Knight ID/password form is a mock that signs in as `local` (any credentials), and "Continue as Guest" applies a default guest profile.
+- The site is built as a static SPA (`nitro: false`, TanStack Start `spa` mode) into `dist/client`, with `public/staticwebapp.config.json` for routing and API protection. The deploy workflow is `.github/workflows/azure-static-web-apps.yml`; the database schema is in `supabase/migrations/`.
+- API rules live in `api/src/lib/notes.js` and must stay in sync with `src/lib/note-attachments.ts` (the API deploys separately and cannot import app code).
 - The dashboard lives at `src/routes/index.tsx` and redirects to `/login` when no `cnAuth` flag exists; `/login` redirects back to `/` when already signed in.
 - Web fonts are loaded through route `head()` `<link>` tags (Cinzel for the fortress login, Plus Jakarta Sans for the dashboard) — never `@import` them in `src/styles.css`.
 - Keep note-attachment validation in a browser-safe helper so upload UI and focused tests share the same file-type and size rules.

@@ -32,6 +32,39 @@ Scope of changes:
 
 Do not alter the note creation logic or notes grid. Keep all state changes local using localStorage.
 
+## Azure Static Web Apps + Supabase
+
+```
+Browser (static SPA)  ──►  /api/* (Azure Functions, managed by Static Web Apps)  ──►  Supabase
+        │                          ▲
+        └── /.auth/login/aad ──────┘  Static Web Apps sign-in identifies the user for every API call
+```
+
+The browser never receives a Supabase key. The `/api` functions hold the service-role key as a Static Web Apps application setting and scope every query to the signed-in user.
+
+| Sign-in | Where notes live |
+| --- | --- |
+| **Sign in with Azure** | Supabase, through `/api` (private per user, attachments in a private storage bucket) |
+| Knight ID + password (mock) / Continue as Guest | This browser's localStorage only |
+
+### Set it up
+
+1. **Supabase** – run `supabase/migrations/20261113090000_cloudnotes_api.sql` in the SQL editor. It creates the `cn_notes` table (row-level security on, no public access) and the private `note-attachments` bucket. Then copy the project URL and the `service_role` key from *Project Settings → API*.
+2. **Azure** – create a Static Web App (deployment source: *Other*), and copy its deployment token into a GitHub repository secret named `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+3. **App settings** – in the Static Web App, open *Settings → Environment variables* and add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never give these a `VITE_` prefix; that would publish them in the browser bundle.
+4. **Deploy** – push to `main`. `.github/workflows/azure-static-web-apps.yml` runs the tests, builds the site into `dist/client`, and uploads it together with `api/`.
+5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true}`.
+
+### Run it locally with the API
+
+Install [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-functions/functions-run-local), copy `api/local.settings.example.json` to `api/local.settings.json` and fill in your Supabase values, then:
+
+```sh
+npx @azure/static-web-apps-cli start http://localhost:<vite-port> --run "bun run dev" --api-location api
+```
+
+Open the URL the SWA CLI prints (not the Vite one). Its emulated "Sign in with Azure" page gives you a real session for testing the API.
+
 This project was built with [Lovable](https://lovable.dev).
 
 ## Build with Lovable

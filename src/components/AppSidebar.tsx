@@ -7,11 +7,12 @@ import {
   FolderPlus,
   Github,
   ListTodo,
+  LogOut,
   Plus,
   Star,
   Trash2,
 } from "lucide-react";
-import type { Profile } from "@/lib/cloudnotes";
+import type { AuthMode, Profile } from "@/lib/cloudnotes";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,9 @@ interface AppSidebarProps {
   activeFolder: string | null;
   onSelectFolder: (folder: string | null) => void;
   onOpenProfile: () => void;
+  /** Session type: "azure" notes sync through the API, others stay in this browser. */
+  mode: AuthMode | undefined;
+  onSignOut: () => void;
 }
 
 export function AppSidebar({
@@ -46,6 +50,8 @@ export function AppSidebar({
   activeFolder,
   onSelectFolder,
   onOpenProfile,
+  mode,
+  onSignOut,
 }: AppSidebarProps) {
   return (
     <aside className="parchment-panel fortress-scroll flex h-screen w-72 shrink-0 flex-col">
@@ -61,7 +67,7 @@ export function AppSidebar({
       <div className="px-5 pt-3">
         <span className="inline-flex items-center gap-1.5 rounded-md border border-fortress-ink/25 bg-fortress-steel/20 px-2 py-1 text-xs font-semibold text-fortress-ink">
           <Cloud className="h-3.5 w-3.5 text-fortress-steel" />
-          Connected to Azure
+          {mode === "azure" ? "Connected to Azure" : "Local notes"}
         </span>
       </div>
 
@@ -149,6 +155,14 @@ export function AppSidebar({
         >
           <Plus className="h-3.5 w-3.5" />
           Edit Profile
+        </button>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="parchment-hover mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 font-display text-xs font-semibold text-fortress-ink/70 transition-colors"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sign Out
         </button>
       </div>
     </aside>

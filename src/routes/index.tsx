@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Bookmark,
@@ -15,15 +15,18 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import {
-  deleteNote,
+  clearAuth,
   excerptOf,
+  fetchAzurePrincipal,
   getAuth,
-  getNotes,
   getProfile,
   NOTE_CATEGORIES,
+  signOut,
+  type AuthMode,
   type Note,
   type Profile,
 } from "@/lib/cloudnotes";
+import { loadNotes, NotesApiError, removeNote, usesCloudNotes } from "@/lib/notes-service";
 import { AppSidebar } from "@/components/AppSidebar";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
@@ -83,26 +86,60 @@ function Dashboard() {
     preset: "knight",
   });
   const [notes, setNotes] = useState<Note[]>([]);
+  const [mode, setMode] = useState<AuthMode | undefined>();
+  const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  function refresh() {
-    setProfile(getProfile());
-    setNotes(getNotes());
-  }
+  const leaveToLogin = useCallback(() => {
+    clearAuth();
+    void navigate({ to: "/login", replace: true });
+  }, [navigate]);
 
-  useEffect(() => {
-    refresh();
-    setHydrated(true);
-  }, []);
+  const reloadNotes = useCallback(
+    async (authMode: AuthMode) => {
+      setLoadError("");
+      try {
+        setNotes(await loadNotes(authMode));
+      } catch (error) {
+        if (error instanceof NotesApiError && error.isSignedOut) {
+          leaveToLogin();
+          return;
+        }
+        setLoadError(error instanceof Error ? error.message : "Your notes could not be loaded.");
+      }
+    },
+    [leaveToLogin],
+  );
 
   // Toggle state between Login View and Dashboard View.
   useEffect(() => {
-    if (hydrated && !getAuth()) void navigate({ to: "/login", replace: true });
-  }, [hydrated, navigate]);
+    let cancelled = false;
+    async function start() {
+      const auth = getAuth();
+      if (!auth) {
+        void navigate({ to: "/login", replace: true });
+        return;
+      }
+      // An "azure" flag is only trusted while Static Web Apps still reports a signed-in user.
+      if (auth.mode === "azure" && !(await fetchAzurePrincipal())) {
+        if (!cancelled) leaveToLogin();
+        return;
+      }
+      if (cancelled) return;
+      setProfile(getProfile());
+      setMode(auth.mode);
+      await reloadNotes(auth.mode);
+      if (!cancelled) setHydrated(true);
+    }
+    void start();
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, leaveToLogin, reloadNotes]);
 
   const folderCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -123,10 +160,18 @@ function Dashboard() {
       );
   }, [notes, search, activeFolder]);
 
-  function removeNote(id: string) {
-    deleteNote(id);
-    refresh();
-    toast("Note moved to Trash");
+  async function handleDelete(id: string) {
+    try {
+      await removeNote(mode, id);
+      setNotes((current) => current.filter((note) => note.id !== id));
+      toast("Note deleted");
+    } catch (error) {
+      if (error instanceof NotesApiError && error.isSignedOut) {
+        leaveToLogin();
+        return;
+      }
+      toast.error(error instanceof Error ? error.message : "The note could not be deleted.");
+    }
   }
 
   if (!hydrated) {
@@ -142,6 +187,8 @@ function Dashboard() {
         activeFolder={activeFolder}
         onSelectFolder={setActiveFolder}
         onOpenProfile={() => setProfileOpen(true)}
+        mode={mode}
+        onSignOut={() => signOut(mode)}
       />
 
       <main className="min-w-0 flex-1 px-8 py-6">
@@ -193,6 +240,22 @@ function Dashboard() {
             </div>
           </div>
         </div>
+
+        {loadError && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          >
+            <span>{loadError}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => mode && void reloadNotes(mode)}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
 
         {/* Subject folders */}
         <section className="mt-6">
@@ -257,7 +320,7 @@ function Dashboard() {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
+                        <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete(note.id)}>
                           <Trash2 className="h-4 w-4" />
                           Delete note
                         </DropdownMenuItem>
@@ -267,7 +330,7 @@ function Dashboard() {
 
                   <span className="inline-flex items-center gap-1 self-start rounded-full bg-folder-green/10 px-2 py-0.5 text-[11px] font-semibold text-folder-green">
                     <Cloud className="h-3 w-3" />
-                    Saved to Azure ✓
+                    {usesCloudNotes(mode) ? "Saved to Azure ✓" : "Saved on this device"}
                   </span>
 
                   <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>
@@ -348,7 +411,7 @@ function Dashboard() {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem className="text-destructive" onClick={() => removeNote(note.id)}>
+                      <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete(note.id)}>
                         <Trash2 className="h-4 w-4" />
                         Delete note
                       </DropdownMenuItem>
@@ -361,7 +424,13 @@ function Dashboard() {
         </section>
       </main>
 
-      <NewNoteModal open={newNoteOpen} onOpenChange={setNewNoteOpen} onSaved={refresh} />
+      <NewNoteModal
+        open={newNoteOpen}
+        onOpenChange={setNewNoteOpen}
+        mode={mode}
+        onSignedOut={leaveToLogin}
+        onSaved={(note) => setNotes((current) => [note, ...current])}
+      />
       <EditProfileModal open={profileOpen} onOpenChange={setProfileOpen} onSaved={setProfile} />
     </div>
   );

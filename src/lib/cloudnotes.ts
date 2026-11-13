@@ -1,8 +1,10 @@
 import type { NoteAttachment } from "@/lib/note-attachments";
 
 /**
- * Local-only data layer for CloudNotes.
- * Profile and notes live in localStorage; nothing leaves the browser.
+ * Data layer for CloudNotes.
+ * - Profile (name, avatar) always lives in localStorage.
+ * - Notes live in localStorage for "local" and "guest" sessions. Signed-in Azure sessions use
+ *   the /api backend instead (see src/lib/notes-service.ts).
  */
 
 export type AvatarPreset = "knight" | "scholar" | "wizard" | "scribe";
@@ -31,10 +33,22 @@ export interface Profile {
   preset: AvatarPreset;
 }
 
-export type AuthMode = "azure" | "guest";
+/**
+ * - "azure": a real Azure Static Web Apps sign-in; notes are stored through /api (Supabase).
+ * - "local": the Knight ID/password form, a local-only mock; notes stay in this browser.
+ * - "guest": "Continue as Guest"; notes stay in this browser.
+ */
+export type AuthMode = "azure" | "local" | "guest";
 export interface AuthState {
   mode: AuthMode;
   at: number;
+}
+
+/** The signed-in user as reported by Static Web Apps at /.auth/me. */
+export interface AzurePrincipal {
+  userId: string;
+  userDetails: string;
+  identityProvider: string;
 }
 
 const AUTH_KEY = "cnAuth";
@@ -50,7 +64,9 @@ export function getAuth(): AuthState | null {
     const raw = localStorage.getItem(AUTH_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthState;
-    return parsed.mode === "azure" || parsed.mode === "guest" ? parsed : null;
+    return parsed.mode === "azure" || parsed.mode === "local" || parsed.mode === "guest"
+      ? parsed
+      : null;
   } catch {
     return null;
   }
@@ -62,6 +78,46 @@ export function setAuth(mode: AuthMode) {
 
 export function clearAuth() {
   localStorage.removeItem(AUTH_KEY);
+}
+
+/**
+ * Ask Static Web Apps who is signed in. Returns null when nobody is, or when the endpoint
+ * does not exist (plain `vite dev` without the SWA CLI).
+ */
+export async function fetchAzurePrincipal(): Promise<AzurePrincipal | null> {
+  try {
+    const response = await fetch("/.auth/me", { credentials: "same-origin" });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      clientPrincipal?: Partial<AzurePrincipal> | null;
+    };
+    const principal = payload.clientPrincipal;
+    if (!principal || typeof principal.userId !== "string" || !principal.userId) return null;
+    return {
+      userId: principal.userId,
+      userDetails: typeof principal.userDetails === "string" ? principal.userDetails : "",
+      identityProvider:
+        typeof principal.identityProvider === "string" ? principal.identityProvider : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Record a real Azure sign-in locally and use its email/name for first-time profiles. */
+export function applyAzureSession(principal: AzurePrincipal) {
+  setAuth("azure");
+  if (!localStorage.getItem(NAME_KEY) && principal.userDetails) {
+    saveProfile({ name: principal.userDetails, avatar: "", preset: "knight" });
+  }
+}
+
+/** End the session. Azure sessions must also be closed on the Static Web Apps side. */
+export function signOut(mode: AuthMode | undefined) {
+  clearAuth();
+  window.location.assign(
+    mode === "azure" ? "/.auth/logout?post_logout_redirect_uri=/login" : "/login",
+  );
 }
 
 /* ---------- profile (localStorage: userName / userAvatar / preset) ---------- */

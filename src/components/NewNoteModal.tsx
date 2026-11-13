@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Bold, Code, FileText, Italic, Link2, Paperclip, X } from "lucide-react";
-import { addNote, NOTE_CATEGORIES } from "@/lib/cloudnotes";
+import { NOTE_CATEGORIES, type AuthMode, type Note } from "@/lib/cloudnotes";
+import { createNote, NotesApiError, usesCloudNotes } from "@/lib/notes-service";
 import {
   MAX_NOTE_ATTACHMENT_SIZE,
   validateNoteAttachmentFile,
@@ -28,18 +29,23 @@ import {
 interface NewNoteModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Fired after a note is added so the grid can refresh. */
-  onSaved: () => void;
+  /** How the current session stores notes (Azure API vs this browser). */
+  mode: AuthMode | undefined;
+  /** Fired with the saved note so the grid can show it. */
+  onSaved: (note: Note) => void;
+  /** Fired when the API reports the Azure session has ended. */
+  onSignedOut: () => void;
 }
 
 
-export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps) {
+export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }: NewNoteModalProps) {
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<string>(NOTE_CATEGORIES[0]);
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
   const [attachment, setAttachment] = useState<NoteAttachment | undefined>();
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
@@ -77,28 +83,41 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
     });
   }
 
-  function handleSave() {
+  async function handleSave() {
+    if (saving) return;
     if (!title.trim()) {
       setError("Give your note a title before saving.");
       return;
     }
-    addNote({
-      title: title.trim(),
-      category,
-      body: body.trim(),
-      tags: tags
-        .split(",")
-        .map((t) => t.trim().replace(/^#/, ""))
-        .filter(Boolean),
-      ...(attachment ? { attachment } : {}),
-    });
-    setTitle("");
-    setBody("");
-    setTags("");
-    setAttachment(undefined);
+    setSaving(true);
     setError("");
-    onSaved();
-    onOpenChange(false);
+    try {
+      const saved = await createNote(mode, {
+        title: title.trim(),
+        category,
+        body: body.trim(),
+        tags: tags
+          .split(",")
+          .map((t) => t.trim().replace(/^#/, ""))
+          .filter(Boolean),
+        ...(attachment ? { attachment } : {}),
+      });
+      setTitle("");
+      setBody("");
+      setTags("");
+      setAttachment(undefined);
+      onSaved(saved);
+      onOpenChange(false);
+    } catch (err) {
+      if (err instanceof NotesApiError && err.isSignedOut) {
+        onOpenChange(false);
+        onSignedOut();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "The note could not be saved. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -106,7 +125,11 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">New Study Note</DialogTitle>
-          <DialogDescription>Notes are saved locally, ready to sync to Azure later.</DialogDescription>
+          <DialogDescription>
+            {usesCloudNotes(mode)
+              ? "Notes are saved to your CloudNotes account on Azure."
+              : "Notes are saved in this browser. Sign in with Azure to keep them in the cloud."}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -229,8 +252,8 @@ export function NewNoteModal({ open, onOpenChange, onSaved }: NewNoteModalProps)
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="button" onClick={handleSave}>
-            Save to Cosmos DB
+          <Button type="button" onClick={() => void handleSave()} disabled={saving}>
+            {saving ? "Saving…" : "Save Note"}
           </Button>
         </div>
       </DialogContent>
