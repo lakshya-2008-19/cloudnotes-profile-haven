@@ -8,6 +8,13 @@
       "when": 1794538691067,
       "tag": "0000_cloudnotes_accounts_profiles_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794538859320,
+      "tag": "0001_cloudnotes_profiles_email_auth",
+      "breakpoints": true
     }
   ]
 }
