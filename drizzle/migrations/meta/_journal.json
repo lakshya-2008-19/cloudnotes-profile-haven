@@ -1,5 +1,13 @@
 {
   "version": "7",
   "dialect": "postgresql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794538691067,
+      "tag": "0000_cloudnotes_accounts_profiles_notes",
+      "breakpoints": true
+    }
+  ]
 }
