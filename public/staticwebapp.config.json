@@ -14,7 +14,6 @@
   "routes": [
     { "route": "/api/health", "allowedRoles": ["anonymous"] },
     { "route": "/api/*", "allowedRoles": ["authenticated"] },
-    { "route": "/.auth/login/github", "statusCode": 404 },
     { "route": "/.auth/login/twitter", "statusCode": 404 },
     { "route": "/.auth/login/x", "statusCode": 404 }
   ],

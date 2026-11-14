@@ -219,13 +219,21 @@ function LoginPage() {
           <span className="h-px flex-1 bg-fortress-ink/25" />
         </div>
 
-        {/* Azure SSO — Azure App Service Easy Auth endpoint */}
+        {/* Static Web Apps built-in sign-in. GitHub works for anyone with a free GitHub account;
+            the preconfigured Microsoft provider only accepts work or school accounts. */}
         <a
-          href="/.auth/login/aad"
+          href="/.auth/login/github"
           className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-ink/40 bg-fortress-steel/20 px-4 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-fortress-ink transition-colors hover:bg-fortress-steel/35"
         >
+          <Cloud className="h-4.5 w-4.5 text-fortress-steel" />
+          Sign in with GitHub
+        </a>
+        <a
+          href="/.auth/login/aad"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-ink/40 bg-fortress-steel/20 px-4 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-fortress-ink transition-colors hover:bg-fortress-steel/35"
+        >
           <ShieldCheck className="h-4.5 w-4.5 text-fortress-steel" />
-          Liaise with Azure Order
+          Microsoft (work or school)
         </a>
 
         <button
