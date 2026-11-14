@@ -122,7 +122,7 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">New Study Note</DialogTitle>
           <DialogDescription>
@@ -241,7 +241,8 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
               </Button>
             )}
             <p className="text-xs text-muted-foreground">
-              PDF, DOC, or DOCX · up to {MAX_NOTE_ATTACHMENT_SIZE / (1024 * 1024)} MB · stored on this device
+              PDF, DOC, or DOCX · up to {MAX_NOTE_ATTACHMENT_SIZE / (1024 * 1024)} MB ·{" "}
+              {usesCloudNotes(mode) ? "stored in your Azure account" : "stored on this device"}
             </p>
           </div>
 

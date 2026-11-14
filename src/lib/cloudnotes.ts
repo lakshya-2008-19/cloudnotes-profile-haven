@@ -42,6 +42,8 @@ export type AuthMode = "azure" | "local" | "guest";
 export interface AuthState {
   mode: AuthMode;
   at: number;
+  /** Static Web Apps user id; present for "azure" sessions so profiles stay per account. */
+  userId?: string;
 }
 
 /** The signed-in user as reported by Static Web Apps at /.auth/me. */
@@ -72,8 +74,9 @@ export function getAuth(): AuthState | null {
   }
 }
 
-export function setAuth(mode: AuthMode) {
-  localStorage.setItem(AUTH_KEY, JSON.stringify({ mode, at: Date.now() } satisfies AuthState));
+export function setAuth(mode: AuthMode, userId?: string) {
+  const state: AuthState = { mode, at: Date.now(), ...(userId ? { userId } : {}) };
+  localStorage.setItem(AUTH_KEY, JSON.stringify(state));
 }
 
 export function clearAuth() {
@@ -106,8 +109,8 @@ export async function fetchAzurePrincipal(): Promise<AzurePrincipal | null> {
 
 /** Record a real Azure sign-in locally and use its email/name for first-time profiles. */
 export function applyAzureSession(principal: AzurePrincipal) {
-  setAuth("azure");
-  if (!localStorage.getItem(NAME_KEY) && principal.userDetails) {
+  setAuth("azure", principal.userId);
+  if (!localStorage.getItem(profileKey(NAME_KEY)) && principal.userDetails) {
     saveProfile({ name: principal.userDetails, avatar: "", preset: "knight" });
   }
 }
@@ -120,24 +123,50 @@ export function signOut(mode: AuthMode | undefined) {
   );
 }
 
-/* ---------- profile (localStorage: userName / userAvatar / preset) ---------- */
+/* ---------- profile (localStorage, one profile per sign-in mode) ---------- */
+
+/**
+ * Each sign-in mode keeps its own profile so changing your photo or name in one mode does not
+ * change the others:
+ * - "local" (Knight ID form) uses the original, unsuffixed keys.
+ * - "guest" uses keys suffixed with ":guest".
+ * - "azure" uses keys suffixed with ":azure:<Static Web Apps user id>", so two Azure accounts
+ *   on the same browser do not share a profile either.
+ */
+function profileScope(auth: AuthState | null = getAuth()): string {
+  if (auth?.mode === "azure") return `azure:${auth.userId ?? ""}`;
+  if (auth?.mode === "guest") return "guest";
+  return "";
+}
+
+function profileKey(base: string): string {
+  const scope = profileScope();
+  return scope ? `${base}:${scope}` : base;
+}
 
 export function getProfile(): Profile {
   return {
-    name: localStorage.getItem(NAME_KEY) || "Guest Wanderer",
-    avatar: localStorage.getItem(AVATAR_KEY) || "",
-    preset: (localStorage.getItem(PRESET_KEY) as AvatarPreset) || "knight",
+    name: localStorage.getItem(profileKey(NAME_KEY)) || "Guest Wanderer",
+    avatar: localStorage.getItem(profileKey(AVATAR_KEY)) || "",
+    preset: (localStorage.getItem(profileKey(PRESET_KEY)) as AvatarPreset) || "knight",
   };
 }
 
-export function saveProfile(profile: Profile) {
-  localStorage.setItem(NAME_KEY, profile.name);
-  localStorage.setItem(AVATAR_KEY, profile.avatar);
-  localStorage.setItem(PRESET_KEY, profile.preset);
+/** True when the current sign-in mode has no saved profile yet. */
+export function hasProfile(): boolean {
+  return Boolean(localStorage.getItem(profileKey(NAME_KEY)));
 }
 
-/** Default profile applied when continuing as a guest. */
+/** Saves to the profile of the current sign-in mode (call `setAuth` first). */
+export function saveProfile(profile: Profile) {
+  localStorage.setItem(profileKey(NAME_KEY), profile.name);
+  localStorage.setItem(profileKey(AVATAR_KEY), profile.avatar);
+  localStorage.setItem(profileKey(PRESET_KEY), profile.preset);
+}
+
+/** Default profile for a guest, applied once (call `setAuth("guest")` first). */
 export function applyGuestProfile() {
+  if (hasProfile()) return;
   saveProfile({ name: "Guest Wanderer", avatar: "", preset: "scribe" });
 }
 
@@ -155,12 +184,54 @@ function seedNotes(): Note[] {
   const excerpt =
     "To host a static website, we link our GitHub repository to the Azure Portal using Azure Static Web Apps and Azure Cosmos DB for storage.";
   return [
-    { id: "n1", title: "Azure Static Web Apps Setup", category: "Azure Services", body: excerpt, tags: ["Azure"], updatedAt: now - 2 * 3600_000 },
-    { id: "n2", title: "Cosmos DB Configuration", category: "Databases", body: excerpt, tags: ["CI/CD"], updatedAt: now - 2 * 3600_000 },
-    { id: "n3", title: "Serverless API & GitHub Actions", category: "Azure Services", body: excerpt, tags: ["Database"], updatedAt: now - 5 * 3600_000 },
-    { id: "n4", title: "Markdown Guide for Notes", category: "General Study", body: excerpt, tags: ["Dev"], updatedAt: now - 26 * 3600_000 },
-    { id: "n5", title: "Big-O Cheat Sheet", category: "Algorithms", body: "Quick recall for common complexities: O(1) hash lookups, O(log n) balanced trees and binary search, O(n) linear scans, O(n log n) efficient sorts like merge sort.", tags: ["Algorithms"], updatedAt: now - 30 * 3600_000 },
-    { id: "n6", title: "SQL vs NoSQL Trade-offs", category: "Databases", body: "Relational databases shine with structured schemas, joins and ACID guarantees. Document stores like Cosmos DB favour flexible schemas and horizontal scale.", tags: ["Database"], updatedAt: now - 50 * 3600_000 },
+    {
+      id: "n1",
+      title: "Azure Static Web Apps Setup",
+      category: "Azure Services",
+      body: excerpt,
+      tags: ["Azure"],
+      updatedAt: now - 2 * 3600_000,
+    },
+    {
+      id: "n2",
+      title: "Cosmos DB Configuration",
+      category: "Databases",
+      body: excerpt,
+      tags: ["CI/CD"],
+      updatedAt: now - 2 * 3600_000,
+    },
+    {
+      id: "n3",
+      title: "Serverless API & GitHub Actions",
+      category: "Azure Services",
+      body: excerpt,
+      tags: ["Database"],
+      updatedAt: now - 5 * 3600_000,
+    },
+    {
+      id: "n4",
+      title: "Markdown Guide for Notes",
+      category: "General Study",
+      body: excerpt,
+      tags: ["Dev"],
+      updatedAt: now - 26 * 3600_000,
+    },
+    {
+      id: "n5",
+      title: "Big-O Cheat Sheet",
+      category: "Algorithms",
+      body: "Quick recall for common complexities: O(1) hash lookups, O(log n) balanced trees and binary search, O(n) linear scans, O(n log n) efficient sorts like merge sort.",
+      tags: ["Algorithms"],
+      updatedAt: now - 30 * 3600_000,
+    },
+    {
+      id: "n6",
+      title: "SQL vs NoSQL Trade-offs",
+      category: "Databases",
+      body: "Relational databases shine with structured schemas, joins and ACID guarantees. Document stores like Cosmos DB favour flexible schemas and horizontal scale.",
+      tags: ["Database"],
+      updatedAt: now - 50 * 3600_000,
+    },
   ];
 }
 
@@ -196,6 +267,9 @@ export function deleteNote(id: string) {
 
 /** Strip lightweight markdown for card excerpts. */
 export function excerptOf(body: string, max = 120): string {
-  const plain = body.replace(/[*_`>#]/g, "").replace(/\s+/g, " ").trim();
+  const plain = body
+    .replace(/[*_`>#]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
 }

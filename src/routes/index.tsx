@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import {
+  applyAzureSession,
   clearAuth,
   excerptOf,
   fetchAzurePrincipal,
@@ -119,15 +120,23 @@ function Dashboard() {
   useEffect(() => {
     let cancelled = false;
     async function start() {
-      const auth = getAuth();
+      let auth = getAuth();
       if (!auth) {
         void navigate({ to: "/login", replace: true });
         return;
       }
       // An "azure" flag is only trusted while Static Web Apps still reports a signed-in user.
-      if (auth.mode === "azure" && !(await fetchAzurePrincipal())) {
-        if (!cancelled) leaveToLogin();
-        return;
+      if (auth.mode === "azure") {
+        const principal = await fetchAzurePrincipal();
+        if (!principal) {
+          if (!cancelled) leaveToLogin();
+          return;
+        }
+        // Keep the profile tied to the account that is actually signed in.
+        if (auth.userId !== principal.userId) {
+          applyAzureSession(principal);
+          auth = getAuth() ?? auth;
+        }
       }
       if (cancelled) return;
       setProfile(getProfile());

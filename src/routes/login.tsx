@@ -15,6 +15,7 @@ import {
   clearAuth,
   fetchAzurePrincipal,
   getAuth,
+  hasProfile,
   saveProfile,
   setAuth,
 } from "@/lib/cloudnotes";
@@ -85,15 +86,15 @@ function LoginPage() {
     // Local-only mock sign-in: notes stay in this browser. Use the Azure button for synced notes.
     setAuth("local");
     // First-time knights get their entered ID as their display name.
-    if (!localStorage.getItem("userName")) {
+    if (!hasProfile()) {
       saveProfile({ name: knightId.trim(), avatar: "", preset: "knight" });
     }
     void navigate({ to: "/" });
   }
 
   function continueAsGuest() {
-    applyGuestProfile();
     setAuth("guest");
+    applyGuestProfile();
     void navigate({ to: "/" });
   }
 
