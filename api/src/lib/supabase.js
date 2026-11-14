@@ -53,6 +53,9 @@ function getSupabase(env = process.env) {
     const { url, key } = readSettings(env);
     client = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      // supabase-js needs a WebSocket implementation to start; Node 20 (the Static Web Apps
+      // managed API runtime) has no global WebSocket, so provide one. Realtime is never used.
+      realtime: { transport: require("ws") },
     });
   }
   return client;

@@ -1,7 +1,13 @@
 "use strict";
 
 const { app } = require("@azure/functions");
-const { HttpError, checkSupabase, createNotesService, parsePrincipal } = require("../lib/notes");
+const {
+  HttpError,
+  checkSupabase,
+  createNotesService,
+  parsePrincipal,
+  safeDetail,
+} = require("../lib/notes");
 const { describeSettings, getSupabase, isSupabaseConfigured } = require("../lib/supabase");
 
 /**
@@ -69,8 +75,10 @@ app.http("health", {
     let checks;
     try {
       checks = await checkSupabase(getSupabase());
-    } catch {
-      checks = { database: "error", storage: "error" };
+    } catch (error) {
+      // The client itself failed to start (for example a missing WebSocket on Node 20).
+      const detail = safeDetail(error);
+      checks = { database: "error", storage: "error", databaseDetail: detail };
     }
     const ok = checks.database === "ok" && checks.storage === "ok";
     const settings = ok ? undefined : describeSettings();

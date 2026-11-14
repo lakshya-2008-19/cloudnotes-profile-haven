@@ -58,3 +58,20 @@ describe("Supabase settings", () => {
     expect(detail).toContain("[redacted]");
   });
 });
+
+describe("Supabase client on Node 20", () => {
+  it("starts without a global WebSocket (Static Web Apps managed API runs Node 20)", () => {
+    const { getSupabase } = require("../src/lib/supabase");
+    const original = globalThis.WebSocket;
+    delete globalThis.WebSocket;
+    try {
+      const client = getSupabase({
+        SUPABASE_URL: "https://abc.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: jwt,
+      });
+      expect(typeof client.from).toBe("function");
+    } finally {
+      if (original) globalThis.WebSocket = original;
+    }
+  });
+});
