@@ -66,7 +66,7 @@ function fromApi(note: ApiNote): Note {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T | undefined> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T | undefined> {
   let response: Response;
   try {
     response = await fetch(path, {

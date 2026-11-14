@@ -44,16 +44,16 @@ The browser never receives a Supabase key. The `/api` functions hold the service
 
 | Sign-in | Where notes live |
 | --- | --- |
-| **Sign in with Azure** | Supabase, through `/api` (private per user, attachments in a private storage bucket) |
+| **Sign in with Azure** | Notes, attachments and your profile (name + photo) in Supabase, through `/api`; private per user and synced across devices |
 | Knight ID + password (mock) / Continue as Guest | This browser's localStorage only |
 
 ### Set it up
 
-1. **Supabase** – run `supabase/migrations/20261113090000_cloudnotes_api.sql` in the SQL editor. It creates the `cn_notes` table (row-level security on, no public access) and the private `note-attachments` bucket. Then copy the project URL and the `service_role` key from *Project Settings → API*.
+1. **Supabase** – run both files in `supabase/migrations/` in the SQL editor, in order: `20261113090000_cloudnotes_api.sql` (the `cn_notes` table and the private `note-attachments` bucket) and `20261114070000_cloudnotes_profiles.sql` (the `cn_profiles` table, so your name and photo follow your account). Row-level security is on with no public access. Then copy the project URL and the `service_role` key from *Project Settings → API*.
 2. **Azure** – create a Static Web App (deployment source: *Other*), and copy its deployment token into a GitHub repository secret named `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 3. **App settings** – in the Static Web App, open *Settings → Environment variables* and add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never give these a `VITE_` prefix; that would publish them in the browser bundle.
 4. **Deploy** – push to `main`. `.github/workflows/azure-static-web-apps.yml` runs the tests, builds the site into `dist/client`, and uploads it together with `api/`.
-5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true}`.
+5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true,"database":"ok","storage":"ok","profiles":"ok"}`.
 
 ### Run it locally with the API
 

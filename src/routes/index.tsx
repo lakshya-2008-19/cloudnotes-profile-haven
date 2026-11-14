@@ -28,6 +28,7 @@ import {
   type Profile,
 } from "@/lib/cloudnotes";
 import { loadNotes, NotesApiError, removeNote, usesCloudNotes } from "@/lib/notes-service";
+import { syncProfileOnLoad } from "@/lib/profile-service";
 import { AppSidebar } from "@/components/AppSidebar";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
@@ -141,6 +142,15 @@ function Dashboard() {
       if (cancelled) return;
       setProfile(getProfile());
       setMode(auth.mode);
+      // Azure accounts keep their name and photo in the cloud; load them in the background.
+      void syncProfileOnLoad(auth.mode)
+        .then((synced) => {
+          if (!cancelled) setProfile(synced);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof NotesApiError && error.isSignedOut) leaveToLogin();
+          // Any other failure keeps the profile already stored in this browser.
+        });
       await reloadNotes(auth.mode);
       if (!cancelled) setHydrated(true);
     }
@@ -256,11 +266,7 @@ function Dashboard() {
             className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             <span>{loadError}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => mode && void reloadNotes(mode)}
-            >
+            <Button size="sm" variant="outline" onClick={() => mode && void reloadNotes(mode)}>
               Try again
             </Button>
           </div>
@@ -329,7 +335,10 @@ function Dashboard() {
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete(note.id)}>
+                        <DropdownMenuItem
+                          className="text-destructive"
+                          onClick={() => void handleDelete(note.id)}
+                        >
                           <Trash2 className="h-4 w-4" />
                           Delete note
                         </DropdownMenuItem>
@@ -370,10 +379,7 @@ function Dashboard() {
                   )}
 
                   <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                    <span>
-                      Modified{" "}
-                      {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
-                    </span>
+                    <span>Modified {formatDistanceToNow(note.updatedAt, { addSuffix: true })}</span>
                     <div className="flex items-center gap-2">
                       {note.attachment ? (
                         <Paperclip className="h-3.5 w-3.5" aria-label="Has attachment" />
@@ -420,7 +426,10 @@ function Dashboard() {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem className="text-destructive" onClick={() => void handleDelete(note.id)}>
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() => void handleDelete(note.id)}
+                      >
                         <Trash2 className="h-4 w-4" />
                         Delete note
                       </DropdownMenuItem>
@@ -440,7 +449,13 @@ function Dashboard() {
         onSignedOut={leaveToLogin}
         onSaved={(note) => setNotes((current) => [note, ...current])}
       />
-      <EditProfileModal open={profileOpen} onOpenChange={setProfileOpen} onSaved={setProfile} />
+      <EditProfileModal
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        mode={mode}
+        onSaved={setProfile}
+        onSignedOut={leaveToLogin}
+      />
     </div>
   );
 }

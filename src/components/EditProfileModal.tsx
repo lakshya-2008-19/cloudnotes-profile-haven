@@ -3,10 +3,13 @@ import { ImagePlus, Trash2, X } from "lucide-react";
 import {
   AVATAR_PRESETS,
   getProfile,
-  saveProfile,
+  type AuthMode,
   type AvatarPreset,
   type Profile,
 } from "@/lib/cloudnotes";
+import { fileToAvatarDataUrl } from "@/lib/avatar-image";
+import { NotesApiError, usesCloudNotes } from "@/lib/notes-service";
+import { saveProfileEverywhere } from "@/lib/profile-service";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,14 +26,26 @@ import { cn } from "@/lib/utils";
 interface EditProfileModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** How the current session stores data (Azure account vs this browser). */
+  mode: AuthMode | undefined;
   /** Fired with the saved profile so the sidebar updates immediately. */
   onSaved: (profile: Profile) => void;
+  /** Fired when the API reports the Azure session has ended. */
+  onSignedOut: () => void;
 }
 
-export function EditProfileModal({ open, onOpenChange, onSaved }: EditProfileModalProps) {
+export function EditProfileModal({
+  open,
+  onOpenChange,
+  mode,
+  onSaved,
+  onSignedOut,
+}: EditProfileModalProps) {
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("");
   const [preset, setPreset] = useState<AvatarPreset>("knight");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   // Load the stored profile whenever the modal opens.
@@ -40,34 +55,53 @@ export function EditProfileModal({ open, onOpenChange, onSaved }: EditProfileMod
       setName(profile.name);
       setAvatar(profile.avatar);
       setPreset(profile.preset);
+      setError("");
     }
   }, [open]);
 
-  function handleFile(file: File | undefined) {
+  async function handleFile(file: File | undefined) {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setAvatar(typeof reader.result === "string" ? reader.result : "");
-    reader.readAsDataURL(file);
+    setError("");
+    try {
+      setAvatar(await fileToAvatarDataUrl(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That image could not be read.");
+    }
   }
 
-  function handleSave() {
-    const profile: Profile = {
-      name: name.trim() || "Guest Wanderer",
-      avatar,
-      preset,
-    };
-    saveProfile(profile);
-    onSaved(profile);
-    onOpenChange(false);
+  async function handleSave() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveProfileEverywhere(mode, {
+        name: name.trim() || "Guest Wanderer",
+        avatar,
+        preset,
+      });
+      onSaved(saved);
+      onOpenChange(false);
+    } catch (err) {
+      if (err instanceof NotesApiError && err.isSignedOut) {
+        onOpenChange(false);
+        onSignedOut();
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Your profile could not be saved.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl font-bold">Edit Profile</DialogTitle>
           <DialogDescription>
-            Your avatar and name are stored locally on this device.
+            {usesCloudNotes(mode)
+              ? "Your avatar and name are saved to your Azure account and follow you to every device."
+              : "Your avatar and name are stored locally on this device."}
           </DialogDescription>
         </DialogHeader>
 
@@ -100,7 +134,9 @@ export function EditProfileModal({ open, onOpenChange, onSaved }: EditProfileMod
                   Remove photo
                 </Button>
               )}
-              <p className="text-xs text-muted-foreground">PNG or JPG, stored as base64 locally.</p>
+              <p className="text-xs text-muted-foreground">
+                PNG or JPG, resized to a small square.
+              </p>
             </div>
             <input
               ref={fileRef}
@@ -108,7 +144,7 @@ export function EditProfileModal({ open, onOpenChange, onSaved }: EditProfileMod
               accept="image/*"
               className="hidden"
               onChange={(e) => {
-                handleFile(e.target.files?.[0]);
+                void handleFile(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
@@ -155,13 +191,19 @@ export function EditProfileModal({ open, onOpenChange, onSaved }: EditProfileMod
           </div>
         </div>
 
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             <X className="h-4 w-4" />
             Cancel
           </Button>
-          <Button type="button" onClick={handleSave}>
-            Save Changes
+          <Button type="button" onClick={() => void handleSave()} disabled={saving}>
+            {saving ? "Saving…" : "Save Changes"}
           </Button>
         </div>
       </DialogContent>

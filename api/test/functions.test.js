@@ -99,6 +99,7 @@ describe("HTTP functions", () => {
   beforeAll(() => {
     installFakes();
     require("../src/functions/notes");
+    require("../src/functions/profile");
   });
 
   it("registers the notes routes with Static Web Apps-friendly settings", () => {
@@ -109,6 +110,14 @@ describe("HTTP functions", () => {
     });
     expect(handlers.noteById).toMatchObject({ route: "notes/{id}", methods: ["DELETE"] });
     expect(handlers.health.route).toBe("health");
+  });
+
+  it("registers the profile route and protects it", async () => {
+    expect(handlers.profile).toMatchObject({ route: "profile", methods: ["GET", "PUT"] });
+    expect((await call("profile", makeRequest({ user: null }))).status).toBe(401);
+    expect(
+      (await call("profile", makeRequest({ method: "PUT", user: null, body: {} }))).status,
+    ).toBe(401);
   });
 
   it("answers 401 when the Static Web Apps principal is missing or anonymous", async () => {
@@ -157,7 +166,13 @@ describe("HTTP functions", () => {
     const response = await handlers.health.handler();
     expect(response).toEqual({
       status: 200,
-      jsonBody: { ok: true, supabaseConfigured: true, database: "ok", storage: "ok" },
+      jsonBody: {
+        ok: true,
+        supabaseConfigured: true,
+        database: "ok",
+        storage: "ok",
+        profiles: "ok",
+      },
     });
   });
 });

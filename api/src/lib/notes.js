@@ -12,6 +12,7 @@ const crypto = require("node:crypto");
 
 const TABLE = "cn_notes";
 const BUCKET = "note-attachments";
+const PROFILES_TABLE = "cn_profiles";
 const SIGNED_URL_SECONDS = 60 * 60;
 const LIST_LIMIT = 500;
 
@@ -277,7 +278,7 @@ function safeDetail(error) {
 
 /** Probe the database and storage bucket; never returns secret values. */
 async function checkSupabase(supabase) {
-  const result = { database: "ok", storage: "ok" };
+  const result = { database: "ok", storage: "ok", profiles: "ok" };
   try {
     const { error } = await supabase.from(TABLE).select("id").limit(1);
     if (error) {
@@ -287,6 +288,12 @@ async function checkSupabase(supabase) {
   } catch (error) {
     result.database = classifySupabaseError(error);
     if (result.database === "error") result.databaseDetail = safeDetail(error);
+  }
+  try {
+    const { error } = await supabase.from(PROFILES_TABLE).select("owner_id").limit(1);
+    if (error) result.profiles = classifySupabaseError(error);
+  } catch (error) {
+    result.profiles = classifySupabaseError(error);
   }
   try {
     const { error } = await supabase.storage.from(BUCKET).list("", { limit: 1 });
