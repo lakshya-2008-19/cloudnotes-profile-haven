@@ -265,14 +265,28 @@ function classifySupabaseError(error) {
   return "error";
 }
 
+/** Short, token-free description of an error for the health check. */
+function safeDetail(error) {
+  const name = String(error?.name ?? "Error").slice(0, 40);
+  const message = String(error?.message ?? "")
+    .replace(/[A-Za-z0-9._~+/=-]{24,}/g, "[redacted]")
+    .replace(/\s+/g, " ")
+    .slice(0, 140);
+  return `${name}: ${message}`;
+}
+
 /** Probe the database and storage bucket; never returns secret values. */
 async function checkSupabase(supabase) {
   const result = { database: "ok", storage: "ok" };
   try {
     const { error } = await supabase.from(TABLE).select("id").limit(1);
-    if (error) result.database = classifySupabaseError(error);
+    if (error) {
+      result.database = classifySupabaseError(error);
+      if (result.database === "error") result.databaseDetail = safeDetail(error);
+    }
   } catch (error) {
     result.database = classifySupabaseError(error);
+    if (result.database === "error") result.databaseDetail = safeDetail(error);
   }
   try {
     const { error } = await supabase.storage.from(BUCKET).list("", { limit: 1 });
@@ -285,6 +299,7 @@ async function checkSupabase(supabase) {
 
 module.exports = {
   checkSupabase,
+  safeDetail,
   classifySupabaseError,
   BUCKET,
   CATEGORIES,

@@ -2,7 +2,7 @@
 
 const { app } = require("@azure/functions");
 const { HttpError, checkSupabase, createNotesService, parsePrincipal } = require("../lib/notes");
-const { getSupabase, isSupabaseConfigured } = require("../lib/supabase");
+const { describeSettings, getSupabase, isSupabaseConfigured } = require("../lib/supabase");
 
 /**
  * Wrap a handler with sign-in checks and uniform JSON errors.
@@ -73,6 +73,7 @@ app.http("health", {
       checks = { database: "error", storage: "error" };
     }
     const ok = checks.database === "ok" && checks.storage === "ok";
-    return { status: 200, jsonBody: { ok, supabaseConfigured, ...checks } };
+    const settings = ok ? undefined : describeSettings();
+    return { status: 200, jsonBody: { ok, supabaseConfigured, ...checks, settings } };
   },
 });
