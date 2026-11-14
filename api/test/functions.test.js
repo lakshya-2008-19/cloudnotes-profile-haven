@@ -54,6 +54,7 @@ function installFakes() {
       from: () => ({
         upload: async () => ({ error: null }),
         remove: async () => ({ error: null }),
+        list: async () => ({ data: [], error: null }),
         createSignedUrls: async (paths) => ({
           data: paths.map((path) => ({ path, signedUrl: `https://signed.test/${path}` })),
           error: null,
@@ -154,6 +155,9 @@ describe("HTTP functions", () => {
 
   it("reports health without exposing secrets", async () => {
     const response = await handlers.health.handler();
-    expect(response).toEqual({ status: 200, jsonBody: { ok: true, supabaseConfigured: true } });
+    expect(response).toEqual({
+      status: 200,
+      jsonBody: { ok: true, supabaseConfigured: true, database: "ok", storage: "ok" },
+    });
   });
 });

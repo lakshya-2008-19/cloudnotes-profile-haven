@@ -250,7 +250,42 @@ function createNotesService(supabase) {
   };
 }
 
+/**
+ * Classify a Supabase failure into a short, secret-free code for the health check.
+ */
+function classifySupabaseError(error) {
+  const text = `${error?.code ?? ""} ${error?.message ?? ""}`.toLowerCase();
+  if (/invalid api key|invalid jwt|jwt|apikey|unauthorized|401/.test(text)) return "bad_key";
+  if (
+    /42p01|relation .* does not exist|could not find the table|schema cache|pgrst205/.test(text)
+  ) {
+    return "table_missing";
+  }
+  if (/fetch failed|enotfound|econnrefused|invalid url|network/.test(text)) return "unreachable";
+  return "error";
+}
+
+/** Probe the database and storage bucket; never returns secret values. */
+async function checkSupabase(supabase) {
+  const result = { database: "ok", storage: "ok" };
+  try {
+    const { error } = await supabase.from(TABLE).select("id").limit(1);
+    if (error) result.database = classifySupabaseError(error);
+  } catch (error) {
+    result.database = classifySupabaseError(error);
+  }
+  try {
+    const { error } = await supabase.storage.from(BUCKET).list("", { limit: 1 });
+    if (error) result.storage = classifySupabaseError(error);
+  } catch (error) {
+    result.storage = classifySupabaseError(error);
+  }
+  return result;
+}
+
 module.exports = {
+  checkSupabase,
+  classifySupabaseError,
   BUCKET,
   CATEGORIES,
   HttpError,

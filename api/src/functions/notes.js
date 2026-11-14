@@ -1,7 +1,7 @@
 "use strict";
 
 const { app } = require("@azure/functions");
-const { HttpError, createNotesService, parsePrincipal } = require("../lib/notes");
+const { HttpError, checkSupabase, createNotesService, parsePrincipal } = require("../lib/notes");
 const { getSupabase, isSupabaseConfigured } = require("../lib/supabase");
 
 /**
@@ -58,12 +58,21 @@ app.http("noteById", {
 });
 
 // Lets you confirm a deployment is wired up without exposing any secret values.
+// `database` / `storage` report ok, bad_key, table_missing, unreachable or error.
 app.http("health", {
   methods: ["GET"],
   authLevel: "anonymous",
   route: "health",
-  handler: async () => ({
-    status: 200,
-    jsonBody: { ok: true, supabaseConfigured: isSupabaseConfigured() },
-  }),
+  handler: async () => {
+    const supabaseConfigured = isSupabaseConfigured();
+    if (!supabaseConfigured) return { status: 200, jsonBody: { ok: false, supabaseConfigured } };
+    let checks;
+    try {
+      checks = await checkSupabase(getSupabase());
+    } catch {
+      checks = { database: "error", storage: "error" };
+    }
+    const ok = checks.database === "ok" && checks.storage === "ok";
+    return { status: 200, jsonBody: { ok, supabaseConfigured, ...checks } };
+  },
 });

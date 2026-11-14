@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { createNotesService, parsePrincipal, HttpError } = require("../src/lib/notes");
+const {
+  classifySupabaseError,
+  createNotesService,
+  parsePrincipal,
+  HttpError,
+} = require("../src/lib/notes");
 
 /** Minimal in-memory stand-in for the parts of supabase-js the notes service uses. */
 function createFakeSupabase({ failInsert = false } = {}) {
@@ -224,5 +229,24 @@ describe("notes service", () => {
     const error = await service.remove("user-a", "1; drop table").catch((e) => e);
     expect(error).toBeInstanceOf(HttpError);
     expect(error.status).toBe(404);
+  });
+});
+
+describe("classifySupabaseError", () => {
+  it.each([
+    [{ message: "Invalid API key" }, "bad_key"],
+    [{ message: "JWT expired" }, "bad_key"],
+    [{ code: "42P01", message: 'relation "public.cn_notes" does not exist' }, "table_missing"],
+    [
+      {
+        code: "PGRST205",
+        message: "Could not find the table 'public.cn_notes' in the schema cache",
+      },
+      "table_missing",
+    ],
+    [{ message: "TypeError: fetch failed" }, "unreachable"],
+    [{ message: "something else" }, "error"],
+  ])("maps %j to %s", (error, expected) => {
+    expect(classifySupabaseError(error)).toBe(expected);
   });
 });
