@@ -3,7 +3,7 @@ import type { NoteAttachment } from "@/lib/note-attachments";
 /**
  * Data layer for CloudNotes.
  * - Profile (name, avatar) always lives in localStorage.
- * - Notes live in localStorage for "local" and "guest" sessions. Signed-in Azure sessions use
+ * - Notes live in localStorage for "local" and "guest" sessions. Signed-in account sessions use
  *   the /api backend instead (see src/lib/notes-service.ts).
  */
 
@@ -34,26 +34,27 @@ export interface Profile {
 }
 
 /**
- * - "azure": a real Azure Static Web Apps sign-in; notes are stored through /api (Supabase).
+ * - "account": a CloudNotes account (unique ID + password); notes and profile are stored in
+ *   Supabase through /api, so they follow the account to every device.
  * - "local": the Knight ID/password form, a local-only mock; notes stay in this browser.
  * - "guest": "Continue as Guest"; notes stay in this browser.
  */
-export type AuthMode = "azure" | "local" | "guest";
+export type AuthMode = "account" | "local" | "guest";
 export interface AuthState {
   mode: AuthMode;
   at: number;
-  /** Static Web Apps user id; present for "azure" sessions so profiles stay per account. */
+  /** Account id; present for "account" sessions so profiles stay per account. */
   userId?: string;
 }
 
-/** The signed-in user as reported by Static Web Apps at /.auth/me. */
-export interface AzurePrincipal {
+/** The signed-in CloudNotes account as reported by /api/auth/me. */
+export interface Account {
   userId: string;
-  userDetails: string;
-  identityProvider: string;
+  loginId: string;
 }
 
 const AUTH_KEY = "cnAuth";
+const TOKEN_KEY = "cnSession";
 const NAME_KEY = "userName";
 const AVATAR_KEY = "userAvatar";
 const PRESET_KEY = "userAvatarPreset";
@@ -66,7 +67,7 @@ export function getAuth(): AuthState | null {
     const raw = localStorage.getItem(AUTH_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthState;
-    return parsed.mode === "azure" || parsed.mode === "local" || parsed.mode === "guest"
+    return parsed.mode === "account" || parsed.mode === "local" || parsed.mode === "guest"
       ? parsed
       : null;
   } catch {
@@ -79,48 +80,72 @@ export function setAuth(mode: AuthMode, userId?: string) {
   localStorage.setItem(AUTH_KEY, JSON.stringify(state));
 }
 
+/** Forget the sign-in flag and any account session token on this device. */
 export function clearAuth() {
   localStorage.removeItem(AUTH_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Session token sent to /api as `X-CN-Session`; null when nobody is signed in. */
+export function getSessionToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Ask Static Web Apps who is signed in. Returns null when nobody is, or when the endpoint
+ * Ask the API who is signed in. Returns null when nobody is, the session expired, or the API
  * does not exist (plain `vite dev` without the SWA CLI).
  */
-export async function fetchAzurePrincipal(): Promise<AzurePrincipal | null> {
+export async function fetchAccount(): Promise<Account | null> {
+  const token = getSessionToken();
+  if (!token) return null;
   try {
-    const response = await fetch("/.auth/me", { credentials: "same-origin" });
+    const response = await fetch("/api/auth/me", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "X-CN-Session": token },
+    });
     if (!response.ok) return null;
-    const payload = (await response.json()) as {
-      clientPrincipal?: Partial<AzurePrincipal> | null;
-    };
-    const principal = payload.clientPrincipal;
-    if (!principal || typeof principal.userId !== "string" || !principal.userId) return null;
+    const payload = (await response.json()) as { account?: Partial<Account> | null };
+    const account = payload.account;
+    if (!account || typeof account.userId !== "string" || !account.userId) return null;
     return {
-      userId: principal.userId,
-      userDetails: typeof principal.userDetails === "string" ? principal.userDetails : "",
-      identityProvider:
-        typeof principal.identityProvider === "string" ? principal.identityProvider : "",
+      userId: account.userId,
+      loginId: typeof account.loginId === "string" ? account.loginId : "",
     };
   } catch {
     return null;
   }
 }
 
-/** Record a real Azure sign-in locally and use its email/name for first-time profiles. */
-export function applyAzureSession(principal: AzurePrincipal) {
-  setAuth("azure", principal.userId);
-  if (!localStorage.getItem(profileKey(NAME_KEY)) && principal.userDetails) {
-    saveProfile({ name: principal.userDetails, avatar: "", preset: "knight" });
+/** Record a fresh sign-in or registration and use the ID as the name of a first-time profile. */
+export function startAccountSession(token: string, account: Account) {
+  localStorage.setItem(TOKEN_KEY, token);
+  applyAccountSession(account);
+}
+
+/** Point this browser at `account` (keeps its profile separate from other accounts). */
+export function applyAccountSession(account: Account) {
+  setAuth("account", account.userId);
+  if (!localStorage.getItem(profileKey(NAME_KEY)) && account.loginId) {
+    saveProfile({ name: account.loginId.slice(0, 40), avatar: "", preset: "knight" });
   }
 }
 
-/** End the session. Azure sessions must also be closed on the Static Web Apps side. */
+/** End the session; account sessions are also revoked on the server. */
 export function signOut(mode: AuthMode | undefined) {
+  const token = getSessionToken();
+  if (mode === "account" && token) {
+    void fetch("/api/auth/logout", {
+      method: "POST",
+      keepalive: true,
+      headers: { "X-CN-Session": token },
+    }).catch(() => {});
+  }
   clearAuth();
-  window.location.assign(
-    mode === "azure" ? "/.auth/logout?post_logout_redirect_uri=/login" : "/login",
-  );
+  window.location.assign("/login");
 }
 
 /* ---------- profile (localStorage, one profile per sign-in mode) ---------- */
@@ -130,11 +155,11 @@ export function signOut(mode: AuthMode | undefined) {
  * change the others:
  * - "local" (Knight ID form) uses the original, unsuffixed keys.
  * - "guest" uses keys suffixed with ":guest".
- * - "azure" uses keys suffixed with ":azure:<Static Web Apps user id>", so two Azure accounts
+ * - "account" uses keys suffixed with ":account:<account id>", so two accounts
  *   on the same browser do not share a profile either.
  */
 function profileScope(auth: AuthState | null = getAuth()): string {
-  if (auth?.mode === "azure") return `azure:${auth.userId ?? ""}`;
+  if (auth?.mode === "account") return `account:${auth.userId ?? ""}`;
   if (auth?.mode === "guest") return "guest";
   return "";
 }

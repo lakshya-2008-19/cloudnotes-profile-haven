@@ -2,6 +2,7 @@ import {
   addNote as addLocalNote,
   deleteNote as deleteLocalNote,
   getNotes as getLocalNotes,
+  getSessionToken,
   type AuthMode,
   type Note,
 } from "@/lib/cloudnotes";
@@ -9,7 +10,7 @@ import {
 /**
  * Notes access for the dashboard.
  *
- * - "azure" sessions talk to the Static Web Apps managed API (/api), which stores notes in
+ * - "account" sessions talk to the Static Web Apps managed API (/api), which stores notes in
  *   Supabase on the user's behalf. The browser never sees a Supabase key.
  * - "local" and "guest" sessions keep notes in localStorage, exactly as before.
  */
@@ -35,7 +36,7 @@ export class NotesApiError extends Error {
     this.status = status;
   }
 
-  /** The Azure session ended or was never valid, so the user must sign in again. */
+  /** The account session ended or was never valid, so the user must sign in again. */
   get isSignedOut() {
     return this.status === 401 || this.status === 403;
   }
@@ -43,7 +44,7 @@ export class NotesApiError extends Error {
 
 /** True when notes for this session are stored through the API rather than in the browser. */
 export function usesCloudNotes(mode: AuthMode | undefined): boolean {
-  return mode === "azure";
+  return mode === "account";
 }
 
 function fromApi(note: ApiNote): Note {
@@ -68,11 +69,16 @@ function fromApi(note: ApiNote): Note {
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T | undefined> {
   let response: Response;
+  const token = getSessionToken();
   try {
     response = await fetch(path, {
       credentials: "same-origin",
       ...init,
-      headers: { Accept: "application/json", ...init?.headers },
+      headers: {
+        Accept: "application/json",
+        ...(token ? { "X-CN-Session": token } : {}),
+        ...init?.headers,
+      },
     });
   } catch {
     throw new NotesApiError(0, "Could not reach CloudNotes. Check your connection and try again.");

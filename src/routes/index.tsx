@@ -15,10 +15,10 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import {
-  applyAzureSession,
+  applyAccountSession,
   clearAuth,
   excerptOf,
-  fetchAzurePrincipal,
+  fetchAccount,
   getAuth,
   getProfile,
   NOTE_CATEGORIES,
@@ -126,23 +126,23 @@ function Dashboard() {
         void navigate({ to: "/login", replace: true });
         return;
       }
-      // An "azure" flag is only trusted while Static Web Apps still reports a signed-in user.
-      if (auth.mode === "azure") {
-        const principal = await fetchAzurePrincipal();
-        if (!principal) {
+      // An "account" flag is only trusted while the API still accepts the session token.
+      if (auth.mode === "account") {
+        const account = await fetchAccount();
+        if (!account) {
           if (!cancelled) leaveToLogin();
           return;
         }
         // Keep the profile tied to the account that is actually signed in.
-        if (auth.userId !== principal.userId) {
-          applyAzureSession(principal);
+        if (auth.userId !== account.userId) {
+          applyAccountSession(account);
           auth = getAuth() ?? auth;
         }
       }
       if (cancelled) return;
       setProfile(getProfile());
       setMode(auth.mode);
-      // Azure accounts keep their name and photo in the cloud; load them in the background.
+      // Accounts keep their name and photo in the cloud; load them in the background.
       void syncProfileOnLoad(auth.mode)
         .then((synced) => {
           if (!cancelled) setProfile(synced);
@@ -348,7 +348,7 @@ function Dashboard() {
 
                   <span className="inline-flex items-center gap-1 self-start rounded-full bg-folder-green/10 px-2 py-0.5 text-[11px] font-semibold text-folder-green">
                     <Cloud className="h-3 w-3" />
-                    {usesCloudNotes(mode) ? "Saved to Azure ✓" : "Saved on this device"}
+                    {usesCloudNotes(mode) ? "Saved to your account ✓" : "Saved on this device"}
                   </span>
 
                   <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>

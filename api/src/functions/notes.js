@@ -7,7 +7,7 @@ const { describeSettings, getSupabase, isSupabaseConfigured } = require("../lib/
 
 app.http("notes", {
   methods: ["GET", "POST"],
-  authLevel: "anonymous", // sign-in is enforced by Static Web Apps + protectedHandler
+  authLevel: "anonymous", // sign-in is enforced by protectedHandler (CloudNotes session token)
   route: "notes",
   handler: protectedHandler(async ({ request, principal, supabase }) => {
     const service = createNotesService(supabase);
@@ -30,7 +30,7 @@ app.http("noteById", {
 });
 
 // Lets you confirm a deployment is wired up without exposing any secret values.
-// `database` / `storage` / `profiles` report ok, bad_key, table_missing, unreachable or error.
+// `database` / `storage` / `profiles` / `accounts` report ok, bad_key, table_missing, unreachable or error.
 app.http("health", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -44,9 +44,10 @@ app.http("health", {
     } catch (error) {
       // The client itself failed to start (for example a missing WebSocket on Node 20).
       const detail = safeDetail(error);
-      checks = { database: "error", storage: "error", profiles: "error", databaseDetail: detail };
+      checks = { database: "error", storage: "error", profiles: "error", accounts: "error", databaseDetail: detail };
     }
-    const ok = checks.database === "ok" && checks.storage === "ok" && checks.profiles === "ok";
+    const ok = checks.database === "ok" && checks.storage === "ok" && checks.profiles === "ok" &&
+      checks.accounts === "ok";
     const settings = ok ? undefined : describeSettings();
     return { status: 200, jsonBody: { ok, supabaseConfigured, ...checks, settings } };
   },

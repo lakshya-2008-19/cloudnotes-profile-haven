@@ -12,10 +12,16 @@
     ]
   },
   "routes": [
-    { "route": "/api/health", "allowedRoles": ["anonymous"] },
-    { "route": "/api/*", "allowedRoles": ["authenticated"] },
-    { "route": "/.auth/login/twitter", "statusCode": 404 },
-    { "route": "/.auth/login/x", "statusCode": 404 }
+    {
+      "route": "/api/*",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
+      "route": "/.auth/*",
+      "statusCode": 404
+    }
   ],
   "globalHeaders": {
     "X-Content-Type-Options": "nosniff",

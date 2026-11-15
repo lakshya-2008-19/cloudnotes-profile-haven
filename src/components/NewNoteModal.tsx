@@ -29,11 +29,11 @@ import {
 interface NewNoteModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** How the current session stores notes (Azure API vs this browser). */
+  /** How the current session stores notes (account API vs this browser). */
   mode: AuthMode | undefined;
   /** Fired with the saved note so the grid can show it. */
   onSaved: (note: Note) => void;
-  /** Fired when the API reports the Azure session has ended. */
+  /** Fired when the API reports the account session has ended. */
   onSignedOut: () => void;
 }
 
@@ -127,8 +127,8 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
           <DialogTitle className="text-xl font-bold">New Study Note</DialogTitle>
           <DialogDescription>
             {usesCloudNotes(mode)
-              ? "Notes are saved to your CloudNotes account on Azure."
-              : "Notes are saved in this browser. Sign in with Azure to keep them in the cloud."}
+              ? "Notes are saved to your CloudNotes account and follow you to every device."
+              : "Notes are saved in this browser. Register or sign in to keep them in your account."}
           </DialogDescription>
         </DialogHeader>
 
@@ -242,7 +242,7 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
             )}
             <p className="text-xs text-muted-foreground">
               PDF, DOC, or DOCX · up to {MAX_NOTE_ATTACHMENT_SIZE / (1024 * 1024)} MB ·{" "}
-              {usesCloudNotes(mode) ? "stored in your Azure account" : "stored on this device"}
+              {usesCloudNotes(mode) ? "stored in your account" : "stored on this device"}
             </p>
           </div>
 

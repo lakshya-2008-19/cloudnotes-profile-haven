@@ -8,9 +8,7 @@ Scope of changes:
 
    - Centered card matching our design theme.
 
-   - Form fields: Username/ID and Password with a "Sign In" button.
-
-   - Social SSO button: "Sign in with Azure" (links to /.auth/login/aad).
+   - Two tabs: **Sign In** and **Register**. Accounts are a unique ID (username or email) plus a password, stored in Supabase. No Microsoft, GitHub or other third-party sign-in.
 
    - Secondary button: "Continue as Guest" which bypasses login and sets a default profile.
 
@@ -37,23 +35,23 @@ Do not alter the note creation logic or notes grid. Keep all state changes local
 ```
 Browser (static SPA)  ──►  /api/* (Azure Functions, managed by Static Web Apps)  ──►  Supabase
         │                          ▲
-        └── /.auth/login/aad ──────┘  Static Web Apps sign-in identifies the user for every API call
+        └── X-CN-Session token ────┘  CloudNotes accounts (cn_users / cn_sessions) identify the user for every API call
 ```
 
-The browser never receives a Supabase key. The `/api` functions hold the service-role key as a Static Web Apps application setting and scope every query to the signed-in user.
+The browser never receives a Supabase key. The `/api` functions hold the service-role key as a Static Web Apps application setting and scope every query to the signed-in account. Passwords are stored only as salted scrypt hashes, and session tokens only as SHA-256 hashes.
 
 | Sign-in | Where notes live |
 | --- | --- |
-| **Sign in with Azure** | Notes, attachments and your profile (name + photo) in Supabase, through `/api`; private per user and synced across devices |
-| Knight ID + password (mock) / Continue as Guest | This browser's localStorage only |
+| **Registered account** (unique ID or email + password) | Notes, attachments and your profile (name + photo) in Supabase, through `/api`; private per user and synced across devices |
+| Continue as Guest | This browser's localStorage only |
 
 ### Set it up
 
-1. **Supabase** – run both files in `supabase/migrations/` in the SQL editor, in order: `20261113090000_cloudnotes_api.sql` (the `cn_notes` table and the private `note-attachments` bucket) and `20261114070000_cloudnotes_profiles.sql` (the `cn_profiles` table, so your name and photo follow your account). Row-level security is on with no public access. Then copy the project URL and the `service_role` key from *Project Settings → API*.
+1. **Supabase** – run the files in `supabase/migrations/` in the SQL editor, in order: `20261113090000_cloudnotes_api.sql` (the `cn_notes` table and the private `note-attachments` bucket) and `20261114070000_cloudnotes_profiles.sql` (the `cn_profiles` table, so your name and photo follow your account) and `20261115090000_cloudnotes_accounts.sql` (the `cn_users` and `cn_sessions` tables for registration and sign-in). Row-level security is on with no public access. Then copy the project URL and the `service_role` key from *Project Settings → API*.
 2. **Azure** – create a Static Web App (deployment source: *Other*), and copy its deployment token into a GitHub repository secret named `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 3. **App settings** – in the Static Web App, open *Settings → Environment variables* and add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never give these a `VITE_` prefix; that would publish them in the browser bundle.
 4. **Deploy** – push to `main`. `.github/workflows/azure-static-web-apps.yml` runs the tests, builds the site into `dist/client`, and uploads it together with `api/`.
-5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true,"database":"ok","storage":"ok","profiles":"ok"}`.
+5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true,"database":"ok","storage":"ok","profiles":"ok","accounts":"ok"}`.
 
 ### Run it locally with the API
 
@@ -63,7 +61,7 @@ Install [Azure Functions Core Tools](https://learn.microsoft.com/azure/azure-fun
 npx @azure/static-web-apps-cli start http://localhost:<vite-port> --run "bun run dev" --api-location api
 ```
 
-Open the URL the SWA CLI prints (not the Vite one). Its emulated "Sign in with Azure" page gives you a real session for testing the API.
+Open the URL the SWA CLI prints (not the Vite one). Register on the login page to test the API.
 
 This project was built with [Lovable](https://lovable.dev).
 

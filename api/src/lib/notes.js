@@ -4,8 +4,8 @@
  * CloudNotes notes service (pure logic, no Azure Functions imports).
  *
  * The Supabase client is injected so the same code runs in Azure Functions and in tests.
- * Every query is scoped to `owner_id`, which comes from the Static Web Apps sign-in
- * (`x-ms-client-principal`), never from the request body.
+ * Every query is scoped to `owner_id`, which comes from the CloudNotes session token
+ * (see accounts.js), never from the request body.
  */
 
 const crypto = require("node:crypto");
@@ -34,29 +34,6 @@ class HttpError extends Error {
     super(message);
     this.name = "HttpError";
     this.status = status;
-  }
-}
-
-/* ---------- identity ---------- */
-
-/**
- * Decode the `x-ms-client-principal` header that Azure Static Web Apps adds to API calls.
- * Returns null unless the caller is signed in.
- */
-function parsePrincipal(headerValue) {
-  if (!headerValue || typeof headerValue !== "string") return null;
-  try {
-    const principal = JSON.parse(Buffer.from(headerValue, "base64").toString("utf8"));
-    const roles = Array.isArray(principal.userRoles) ? principal.userRoles : [];
-    if (typeof principal.userId !== "string" || !principal.userId) return null;
-    if (!roles.includes("authenticated")) return null;
-    return {
-      userId: principal.userId,
-      name: typeof principal.userDetails === "string" ? principal.userDetails : "",
-      provider: typeof principal.identityProvider === "string" ? principal.identityProvider : "",
-    };
-  } catch {
-    return null;
   }
 }
 
@@ -278,7 +255,7 @@ function safeDetail(error) {
 
 /** Probe the database and storage bucket; never returns secret values. */
 async function checkSupabase(supabase) {
-  const result = { database: "ok", storage: "ok", profiles: "ok" };
+  const result = { database: "ok", storage: "ok", profiles: "ok", accounts: "ok" };
   try {
     const { error } = await supabase.from(TABLE).select("id").limit(1);
     if (error) {
@@ -294,6 +271,14 @@ async function checkSupabase(supabase) {
     if (error) result.profiles = classifySupabaseError(error);
   } catch (error) {
     result.profiles = classifySupabaseError(error);
+  }
+  try {
+    const users = await supabase.from("cn_users").select("id").limit(1);
+    const sessions = await supabase.from("cn_sessions").select("token_hash").limit(1);
+    const failed = users.error ?? sessions.error;
+    if (failed) result.accounts = classifySupabaseError(failed);
+  } catch (error) {
+    result.accounts = classifySupabaseError(error);
   }
   try {
     const { error } = await supabase.storage.from(BUCKET).list("", { limit: 1 });
@@ -315,5 +300,4 @@ module.exports = {
   TABLE,
   createNotesService,
   parseNewNote,
-  parsePrincipal,
 };

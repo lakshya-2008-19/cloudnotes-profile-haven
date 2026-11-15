@@ -26,11 +26,11 @@ import { cn } from "@/lib/utils";
 interface EditProfileModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** How the current session stores data (Azure account vs this browser). */
+  /** How the current session stores data (cloud account vs this browser). */
   mode: AuthMode | undefined;
   /** Fired with the saved profile so the sidebar updates immediately. */
   onSaved: (profile: Profile) => void;
-  /** Fired when the API reports the Azure session has ended. */
+  /** Fired when the API reports the account session has ended. */
   onSignedOut: () => void;
 }
 
@@ -100,7 +100,7 @@ export function EditProfileModal({
           <DialogTitle className="text-xl font-bold">Edit Profile</DialogTitle>
           <DialogDescription>
             {usesCloudNotes(mode)
-              ? "Your avatar and name are saved to your Azure account and follow you to every device."
+              ? "Your avatar and name are saved to your account and follow you to every device."
               : "Your avatar and name are stored locally on this device."}
           </DialogDescription>
         </DialogHeader>

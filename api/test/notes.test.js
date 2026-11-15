@@ -6,7 +6,6 @@ const require = createRequire(import.meta.url);
 const {
   classifySupabaseError,
   createNotesService,
-  parsePrincipal,
   HttpError,
 } = require("../src/lib/notes");
 
@@ -96,31 +95,6 @@ const note = (overrides = {}) => ({
   body: "O(n log n)",
   tags: ["cs"],
   ...overrides,
-});
-
-describe("parsePrincipal", () => {
-  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64");
-
-  it("reads a signed-in Static Web Apps principal", () => {
-    const header = encode({
-      userId: "abc123",
-      userDetails: "ada@example.com",
-      identityProvider: "aad",
-      userRoles: ["anonymous", "authenticated"],
-    });
-    expect(parsePrincipal(header)).toEqual({
-      userId: "abc123",
-      name: "ada@example.com",
-      provider: "aad",
-    });
-  });
-
-  it("rejects missing, malformed and anonymous principals", () => {
-    expect(parsePrincipal(undefined)).toBeNull();
-    expect(parsePrincipal("not-base64-json")).toBeNull();
-    expect(parsePrincipal(encode({ userId: "abc", userRoles: ["anonymous"] }))).toBeNull();
-    expect(parsePrincipal(encode({ userRoles: ["authenticated"] }))).toBeNull();
-  });
 });
 
 describe("notes service", () => {

@@ -6,7 +6,7 @@ const { createProfilesService } = require("../lib/profiles");
 
 app.http("profile", {
   methods: ["GET", "PUT"],
-  authLevel: "anonymous", // sign-in is enforced by Static Web Apps + protectedHandler
+  authLevel: "anonymous", // sign-in is enforced by protectedHandler (CloudNotes session token)
   route: "profile",
   handler: protectedHandler(async ({ request, principal, supabase }) => {
     const service = createProfilesService(supabase);

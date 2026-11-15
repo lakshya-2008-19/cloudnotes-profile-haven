@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyAzureSession, getProfile, saveProfile, setAuth } from "@/lib/cloudnotes";
+import { applyAccountSession, getProfile, saveProfile, setAuth } from "@/lib/cloudnotes";
 import { NotesApiError } from "@/lib/notes-service";
 import { saveProfileEverywhere, syncProfileOnLoad } from "@/lib/profile-service";
 
@@ -11,7 +11,7 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-const principal = { userId: "u1", userDetails: "ada@example.com", identityProvider: "aad" };
+const principal = { userId: "u1", loginId: "ada@example.com" };
 
 describe("profile sync", () => {
   const fetchMock = vi.fn();
@@ -27,28 +27,28 @@ describe("profile sync", () => {
   });
 
   it("a new device picks up the name and photo saved from another device", async () => {
-    applyAzureSession(principal); // fresh browser: only the email-based default exists
+    applyAccountSession(principal); // fresh browser: only the email-based default exists
     fetchMock.mockResolvedValue(
       jsonResponse({
         profile: { name: "Ada", preset: "wizard", avatar: "data:image/png;base64,AAAA" },
       }),
     );
 
-    const synced = await syncProfileOnLoad("azure");
+    const synced = await syncProfileOnLoad("account");
 
     expect(synced).toEqual({ name: "Ada", preset: "wizard", avatar: "data:image/png;base64,AAAA" });
     expect(getProfile()).toEqual(synced); // also cached in this browser
   });
 
   it("uploads this browser's profile when the account has none yet", async () => {
-    applyAzureSession(principal);
+    applyAccountSession(principal);
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ profile: null }))
       .mockImplementationOnce(async (_url: string, init: RequestInit) =>
         jsonResponse({ profile: JSON.parse(init.body as string) }),
       );
 
-    const synced = await syncProfileOnLoad("azure");
+    const synced = await syncProfileOnLoad("account");
 
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toBe("/api/profile");
@@ -70,13 +70,13 @@ describe("profile sync", () => {
     expect(getProfile().name).toBe("Renamed");
   });
 
-  it("saves an Azure profile to the account and then to this browser", async () => {
-    applyAzureSession(principal);
+  it("saves an account profile to the account and then to this browser", async () => {
+    applyAccountSession(principal);
     fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
       jsonResponse({ profile: JSON.parse(init.body as string) }),
     );
 
-    await saveProfileEverywhere("azure", { name: "Ada L.", avatar: "", preset: "scholar" });
+    await saveProfileEverywhere("account", { name: "Ada L.", avatar: "", preset: "scholar" });
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/profile",
@@ -86,11 +86,11 @@ describe("profile sync", () => {
   });
 
   it("keeps the old profile and reports the error when the cloud save fails", async () => {
-    applyAzureSession(principal);
+    applyAccountSession(principal);
     saveProfile({ name: "Before", avatar: "", preset: "knight" });
     fetchMock.mockResolvedValue(jsonResponse({ error: "That photo is too large." }, 413));
 
-    const error = await saveProfileEverywhere("azure", {
+    const error = await saveProfileEverywhere("account", {
       name: "After",
       avatar: "",
       preset: "knight",

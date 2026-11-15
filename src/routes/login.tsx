@@ -1,22 +1,14 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import {
-  Cloud,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  Swords,
-  UserRound,
-} from "lucide-react";
+import { Cloud, Eye, EyeOff, ShieldCheck, Swords, UserRound } from "lucide-react";
 import fortressBg from "@/assets/fortress-bg.jpg";
+import { loginAccount, registerAccount } from "@/lib/account-service";
 import {
-  applyAzureSession,
+  applyAccountSession,
   applyGuestProfile,
   clearAuth,
-  fetchAzurePrincipal,
+  fetchAccount,
   getAuth,
-  hasProfile,
-  saveProfile,
   setAuth,
 } from "@/lib/cloudnotes";
 
@@ -27,7 +19,7 @@ export const Route = createFileRoute("/login")({
       {
         name: "description",
         content:
-          "Sign in to CloudNotes to enter your citadel of study notes, or continue as a guest.",
+          "Register or sign in to CloudNotes with a unique ID and password, or continue as a guest.",
       },
       { property: "og:title", content: "CloudNotes — Enter the Citadel" },
       {
@@ -49,27 +41,33 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+type Tab = "signin" | "register";
+
 function LoginPage() {
   const navigate = useNavigate();
-  const [knightId, setKnightId] = useState("");
+  const [tab, setTab] = useState<Tab>("signin");
+  const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const registering = tab === "register";
 
   // Already sworn in? Head straight to the dashboard.
   useEffect(() => {
     let cancelled = false;
     async function checkSession() {
-      // A real Azure sign-in (cookie set by Static Web Apps) takes priority over local flags.
-      const principal = await fetchAzurePrincipal();
+      // A live account session (token accepted by the API) takes priority over local flags.
+      const account = await fetchAccount();
       if (cancelled) return;
-      if (principal) {
-        applyAzureSession(principal);
+      if (account) {
+        applyAccountSession(account);
         void navigate({ to: "/", replace: true });
         return;
       }
       const auth = getAuth();
-      if (auth?.mode === "azure") clearAuth(); // flag left over from an expired Azure session
+      if (auth?.mode === "account") clearAuth(); // flag left over from an expired session
       else if (auth) void navigate({ to: "/", replace: true });
     }
     void checkSession();
@@ -78,18 +76,31 @@ function LoginPage() {
     };
   }, [navigate]);
 
-  function enterFortress() {
-    if (!knightId.trim() || !password.trim()) {
-      setError("The gatekeeper needs both your ID and your access phrase.");
+  function switchTab(next: Tab) {
+    setTab(next);
+    setError("");
+    setConfirm("");
+  }
+
+  async function submit() {
+    if (!loginId.trim() || !password) {
+      setError("Enter your unique ID (or email) and your password.");
       return;
     }
-    // Local-only mock sign-in: notes stay in this browser. Use the Azure button for synced notes.
-    setAuth("local");
-    // First-time knights get their entered ID as their display name.
-    if (!hasProfile()) {
-      saveProfile({ name: knightId.trim(), avatar: "", preset: "knight" });
+    if (registering && password !== confirm) {
+      setError("The two passwords do not match.");
+      return;
     }
-    void navigate({ to: "/" });
+    setBusy(true);
+    setError("");
+    try {
+      if (registering) await registerAccount(loginId, password);
+      else await loginAccount(loginId, password);
+      void navigate({ to: "/" });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Something went wrong. Try again.");
+      setBusy(false);
+    }
   }
 
   function continueAsGuest() {
@@ -128,47 +139,77 @@ function LoginPage() {
           Gain entry to your citadel of knowledge
         </p>
 
+        <div className="mt-6 grid grid-cols-2 gap-1 rounded-lg border border-fortress-ink/25 bg-fortress-ink/5 p-1">
+          {(
+            [
+              ["signin", "Sign In"],
+              ["register", "Register"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => switchTab(id)}
+              aria-pressed={tab === id}
+              className={`rounded-md px-3 py-2 font-display text-sm font-bold uppercase tracking-wider transition-colors ${
+                tab === id
+                  ? "bg-fortress-steel text-white shadow"
+                  : "text-fortress-ink/80 hover:bg-fortress-ink/10"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <form
-          className="mt-7 space-y-4"
+          className="mt-5 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            enterFortress();
+            void submit();
           }}
         >
           <div>
-            <label htmlFor="knight-id" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
-              Knight ID or Guild Email
+            <label htmlFor="login-id" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+              {registering ? "Choose a Unique ID or Email" : "Unique ID or Email"}
             </label>
             <div className="blade-rule mb-1.5" />
             <input
-              id="knight-id"
+              id="login-id"
               autoComplete="username"
-              value={knightId}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={loginId}
               onChange={(e) => {
-                setKnightId(e.target.value);
+                setLoginId(e.target.value);
                 setError("");
               }}
-              placeholder="Enter your ID or guild email"
+              placeholder="e.g. sir_lancelot or you@mail.com"
               className="fortress-input w-full rounded-md px-3 py-2.5 text-sm"
             />
+            {registering && (
+              <p className="mt-1 text-xs text-fortress-ink/70">
+                3 to 60 characters: letters, numbers and . _ - @ + only. No one else can share it.
+              </p>
+            )}
           </div>
 
           <div>
-            <label htmlFor="access-phrase" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
-              Access Phrase (Password)
+            <label htmlFor="password" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+              Password
             </label>
             <div className="blade-rule mb-1.5" />
             <div className="relative">
               <input
-                id="access-phrase"
+                id="password"
                 type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
+                autoComplete={registering ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setError("");
                 }}
-                placeholder="Whisper your access phrase"
+                placeholder={registering ? "At least 8 characters" : "Your password"}
                 className="fortress-input w-full rounded-md px-3 py-2.5 pr-10 text-sm"
               />
               <button
@@ -182,32 +223,43 @@ function LoginPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex cursor-pointer items-center gap-2 text-fortress-ink">
+          {registering && (
+            <div>
+              <label htmlFor="confirm-password" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+                Confirm Password
+              </label>
+              <div className="blade-rule mb-1.5" />
               <input
-                type="checkbox"
-                defaultChecked
-                className="h-3.5 w-3.5 accent-[oklch(0.5_0.05_255)]"
+                id="confirm-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  setError("");
+                }}
+                placeholder="Type it once more"
+                className="fortress-input w-full rounded-md px-3 py-2.5 text-sm"
               />
-              Keep my shield active
-            </label>
-            <a href="#" className="font-medium text-fortress-steel underline-offset-2 hover:underline">
-              Forgot Secret Key?
-            </a>
-          </div>
+            </div>
+          )}
 
           {error && (
-            <p className="rounded-md border border-fortress-ink/30 bg-fortress-ink/10 px-3 py-2 text-center text-sm text-fortress-ink">
+            <p
+              role="alert"
+              className="rounded-md border border-fortress-ink/30 bg-fortress-ink/10 px-3 py-2 text-center text-sm text-fortress-ink"
+            >
               {error}
             </p>
           )}
 
           <button
             type="submit"
-            className="group flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-gold bg-gradient-to-b from-fortress-steel to-oklch(0.35 0.08 258) px-4 py-3 font-display text-base font-bold uppercase tracking-widest text-white shadow-lg transition-transform hover:scale-[1.015] active:scale-[0.99]"
+            disabled={busy}
+            className="group flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-gold bg-gradient-to-b from-fortress-steel to-oklch(0.35 0.08 258) px-4 py-3 font-display text-base font-bold uppercase tracking-widest text-white shadow-lg transition-transform hover:scale-[1.015] active:scale-[0.99] disabled:opacity-70 disabled:hover:scale-100"
           >
             <ShieldCheck className="h-5 w-5 text-fortress-gold transition-transform group-hover:scale-110" />
-            Enter the Fortress
+            {busy ? "One moment…" : registering ? "Create My Account" : "Enter the Fortress"}
           </button>
         </form>
 
@@ -218,23 +270,6 @@ function LoginPage() {
           </span>
           <span className="h-px flex-1 bg-fortress-ink/25" />
         </div>
-
-        {/* Static Web Apps built-in sign-in. GitHub works for anyone with a free GitHub account;
-            the preconfigured Microsoft provider only accepts work or school accounts. */}
-        <a
-          href="/.auth/login/github"
-          className="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-ink/40 bg-fortress-steel/20 px-4 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-fortress-ink transition-colors hover:bg-fortress-steel/35"
-        >
-          <Cloud className="h-4.5 w-4.5 text-fortress-steel" />
-          Sign in with GitHub
-        </a>
-        <a
-          href="/.auth/login/aad"
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-ink/40 bg-fortress-steel/20 px-4 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-fortress-ink transition-colors hover:bg-fortress-steel/35"
-        >
-          <ShieldCheck className="h-4.5 w-4.5 text-fortress-steel" />
-          Microsoft (work or school)
-        </a>
 
         <button
           type="button"

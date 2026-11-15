@@ -38,7 +38,7 @@ interface AppSidebarProps {
   activeFolder: string | null;
   onSelectFolder: (folder: string | null) => void;
   onOpenProfile: () => void;
-  /** Session type: "azure" notes sync through the API, others stay in this browser. */
+  /** Session type: "account" notes sync through the API, others stay in this browser. */
   mode: AuthMode | undefined;
   onSignOut: () => void;
 }
@@ -67,7 +67,7 @@ export function AppSidebar({
       <div className="px-5 pt-3">
         <span className="inline-flex items-center gap-1.5 rounded-md border border-fortress-ink/25 bg-fortress-steel/20 px-2 py-1 text-xs font-semibold text-fortress-ink">
           <Cloud className="h-3.5 w-3.5 text-fortress-steel" />
-          {mode === "azure" ? "Connected to Azure" : "Local notes"}
+          {mode === "account" ? "Signed in · synced" : "Local notes"}
         </span>
       </div>
 

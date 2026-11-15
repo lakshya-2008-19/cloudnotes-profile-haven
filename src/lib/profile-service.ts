@@ -11,7 +11,7 @@ import { request, usesCloudNotes } from "@/lib/notes-service";
 /**
  * Profile (display name + avatar) sync.
  *
- * Azure sessions keep the profile in Supabase through /api/profile so it follows the account
+ * Account sessions keep the profile in Supabase through /api/profile so it follows the account
  * to every device; the browser keeps a copy for instant loading. Local and guest profiles
  * stay in this browser only.
  */
@@ -42,7 +42,7 @@ async function putCloudProfile(profile: Profile): Promise<Profile> {
 }
 
 /**
- * Called when the dashboard opens. For Azure sessions the cloud profile wins and is copied
+ * Called when the dashboard opens. For Account sessions the cloud profile wins and is copied
  * into this browser; if the account has no cloud profile yet, this browser's profile is
  * uploaded as the starting point. Other modes just return the local profile.
  */
@@ -61,7 +61,7 @@ export async function syncProfileOnLoad(mode: AuthMode | undefined): Promise<Pro
   return getProfile();
 }
 
-/** Save the edited profile: to the account for Azure sessions, then to this browser. */
+/** Save the edited profile: to the account for Account sessions, then to this browser. */
 export async function saveProfileEverywhere(
   mode: AuthMode | undefined,
   profile: Profile,

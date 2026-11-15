@@ -1,20 +1,17 @@
 "use strict";
 
-const { HttpError, parsePrincipal } = require("./notes");
+const { HttpError } = require("./notes");
+const { createAccountsService } = require("./accounts");
 const { getSupabase } = require("./supabase");
 
-/**
- * Wrap a handler with sign-in checks and uniform JSON errors.
- * Static Web Apps already blocks anonymous calls via staticwebapp.config.json; this is the
- * second line of defence, and the only place the user id is derived.
- * `run` receives `{ request, principal, supabase }`.
- */
-function protectedHandler(run) {
+/** Header that carries the CloudNotes session token (set by the browser after sign-in). */
+const SESSION_HEADER = "x-cn-session";
+
+/** Uniform JSON errors for every route. */
+function withErrors(run) {
   return async (request, context) => {
     try {
-      const principal = parsePrincipal(request.headers.get("x-ms-client-principal"));
-      if (!principal) return { status: 401, jsonBody: { error: "Sign in to use CloudNotes." } };
-      return await run({ request, principal, supabase: getSupabase() });
+      return await run(request, context);
     } catch (error) {
       if (error instanceof HttpError) {
         return { status: error.status, jsonBody: { error: error.message } };
@@ -25,6 +22,22 @@ function protectedHandler(run) {
   };
 }
 
+/**
+ * Wrap a handler so only signed-in CloudNotes accounts reach it. The owner id comes from the
+ * session token, never from the request. `run` receives `{ request, principal, supabase }`,
+ * where `principal` is `{ userId, loginId }`.
+ */
+function protectedHandler(run) {
+  return withErrors(async (request) => {
+    const supabase = getSupabase();
+    const principal = await createAccountsService(supabase).authenticate(
+      request.headers.get(SESSION_HEADER),
+    );
+    if (!principal) return { status: 401, jsonBody: { error: "Sign in to use CloudNotes." } };
+    return run({ request, principal, supabase });
+  });
+}
+
 async function readJson(request) {
   try {
     return await request.json();
@@ -33,4 +46,4 @@ async function readJson(request) {
   }
 }
 
-module.exports = { protectedHandler, readJson };
+module.exports = { SESSION_HEADER, protectedHandler, readJson, withErrors };

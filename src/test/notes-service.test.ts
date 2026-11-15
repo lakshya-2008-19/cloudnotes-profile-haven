@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchAzurePrincipal } from "@/lib/cloudnotes";
+import { loginAccount, registerAccount } from "@/lib/account-service";
+import { fetchAccount, getAuth, getProfile } from "@/lib/cloudnotes";
 import { createNote, loadNotes, NotesApiError, removeNote } from "@/lib/notes-service";
 
 function jsonResponse(body: unknown, status = 200) {
@@ -40,7 +41,7 @@ describe("notes service", () => {
       }),
     );
 
-    const notes = await loadNotes("azure");
+    const notes = await loadNotes("account");
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/notes",
@@ -61,7 +62,7 @@ describe("notes service", () => {
       ),
     );
 
-    const saved = await createNote("azure", {
+    const saved = await createNote("account", {
       title: "T",
       category: "Databases",
       body: "",
@@ -78,7 +79,7 @@ describe("notes service", () => {
   it("deletes an Azure note by id", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
-    await removeNote("azure", "abc/123");
+    await removeNote("account", "abc/123");
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/notes/abc%2F123");
@@ -88,7 +89,7 @@ describe("notes service", () => {
   it("surfaces the API error message and flags a signed-out session", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ error: "Sign in to use your notes." }, 401));
 
-    const error = await loadNotes("azure").catch((e: unknown) => e);
+    const error = await loadNotes("account").catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(NotesApiError);
     expect((error as NotesApiError).message).toBe("Sign in to use your notes.");
@@ -98,7 +99,7 @@ describe("notes service", () => {
   it("reports a friendly message when the API cannot be reached", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
 
-    const error = await loadNotes("azure").catch((e: unknown) => e);
+    const error = await loadNotes("account").catch((e: unknown) => e);
 
     expect((error as NotesApiError).status).toBe(0);
     expect((error as NotesApiError).message).toMatch(/could not reach/i);
@@ -119,43 +120,85 @@ describe("notes service", () => {
   });
 });
 
-describe("fetchAzurePrincipal", () => {
+describe("fetchAccount", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
-  it("returns the signed-in user from /.auth/me", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        jsonResponse({
-          clientPrincipal: {
-            userId: "u1",
-            userDetails: "ada@example.com",
-            identityProvider: "aad",
-          },
-        }),
-      ),
-    );
-
-    expect(await fetchAzurePrincipal()).toEqual({
-      userId: "u1",
-      userDetails: "ada@example.com",
-      identityProvider: "aad",
-    });
+  it("returns null without calling the API when there is no session token", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchAccount()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns null when nobody is signed in or the endpoint is missing", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ clientPrincipal: null })));
-    expect(await fetchAzurePrincipal()).toBeNull();
+  it("returns the signed-in account and sends the session token", async () => {
+    localStorage.setItem("cnSession", "tok-123");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ account: { userId: "u1", loginId: "ada@example.com" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await fetchAccount()).toEqual({ userId: "u1", loginId: "ada@example.com" });
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect((init.headers as Record<string, string>)["X-CN-Session"]).toBe("tok-123");
+  });
+
+  it("returns null when the session is rejected or the endpoint is missing", async () => {
+    localStorage.setItem("cnSession", "tok-123");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    expect(await fetchAccount()).toBeNull();
 
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response("<html></html>", { status: 200 })),
     );
-    expect(await fetchAzurePrincipal()).toBeNull();
+    expect(await fetchAccount()).toBeNull();
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
-    expect(await fetchAzurePrincipal()).toBeNull();
+    expect(await fetchAccount()).toBeNull();
+  });
+});
+
+describe("account requests", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("registers, keeps the token and starts an account session", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ token: "tok-9", account: { userId: "u9", loginId: "sir_lancelot" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const account = await registerAccount("sir_lancelot", "correct horse");
+
+    expect(account).toEqual({ userId: "u9", loginId: "sir_lancelot" });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/auth/register");
+    expect(JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string)).toEqual({
+      loginId: "sir_lancelot",
+      password: "correct horse",
+    });
+    expect(localStorage.getItem("cnSession")).toBe("tok-9");
+    expect(getAuth()).toMatchObject({ mode: "account", userId: "u9" });
+    expect(getProfile().name).toBe("sir_lancelot");
+  });
+
+  it("surfaces the server's message and stores nothing when sign-in fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: "Wrong ID or password." }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+
+    await expect(loginAccount("ada", "wrong-pass")).rejects.toThrow("Wrong ID or password.");
+    expect(localStorage.getItem("cnSession")).toBeNull();
+    expect(getAuth()).toBeNull();
   });
 });
