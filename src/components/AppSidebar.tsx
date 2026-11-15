@@ -5,38 +5,44 @@ import {
   FileText,
   Folder,
   FolderPlus,
-  Github,
   ListTodo,
   LogOut,
   Plus,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import type { AuthMode, Profile } from "@/lib/cloudnotes";
+import { folderTone } from "@/lib/folders";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { cn } from "@/lib/utils";
 
-const NAV_ITEMS = [
-  { label: "All Notes", icon: FileText },
-  { label: "Favorites", icon: Star },
-  { label: "Categories", icon: ListTodo },
-  { label: "Recent", icon: Clock },
-  { label: "Trash", icon: Trash2 },
-];
+/** The top-level views in the sidebar. A folder is chosen separately (see `activeFolder`). */
+export type Section = "all" | "favorites" | "categories" | "recent" | "trash";
 
-const FOLDERS = [
-  { label: "Azure Services", tone: "text-folder-blue" },
-  { label: "Algorithms", tone: "text-folder-purple" },
-  { label: "Databases", tone: "text-folder-green" },
-  { label: "General Study", tone: "text-folder-amber" },
+const NAV_ITEMS: { id: Section; label: string; icon: typeof FileText }[] = [
+  { id: "all", label: "All Notes", icon: FileText },
+  { id: "favorites", label: "Favorites", icon: Star },
+  { id: "categories", label: "Categories", icon: ListTodo },
+  { id: "recent", label: "Recent", icon: Clock },
+  { id: "trash", label: "Trash", icon: Trash2 },
 ];
 
 interface AppSidebarProps {
   profile: Profile;
-  noteCount: number;
+  /** Number of notes behind each nav item (Categories has none). */
+  sectionCounts: Partial<Record<Section, number>>;
+  /** Every folder to list, built-in first. */
+  folders: string[];
   folderCounts: Record<string, number>;
+  /** True for a folder the person made and that has no notes (live or trashed). */
+  isRemovable: (folder: string) => boolean;
+  section: Section;
   activeFolder: string | null;
-  onSelectFolder: (folder: string | null) => void;
+  onSelectSection: (section: Section) => void;
+  onSelectFolder: (folder: string) => void;
+  onNewFolder: () => void;
+  onRemoveFolder: (folder: string) => void;
   onOpenProfile: () => void;
   /** Session type: "account" notes sync through the API, others stay in this browser. */
   mode: AuthMode | undefined;
@@ -45,10 +51,16 @@ interface AppSidebarProps {
 
 export function AppSidebar({
   profile,
-  noteCount,
+  sectionCounts,
+  folders,
   folderCounts,
+  isRemovable,
+  section,
   activeFolder,
+  onSelectSection,
   onSelectFolder,
+  onNewFolder,
+  onRemoveFolder,
   onOpenProfile,
   mode,
   onSignOut,
@@ -73,23 +85,28 @@ export function AppSidebar({
 
       {/* Primary nav */}
       <nav className="mt-5 space-y-0.5 px-3">
-        {NAV_ITEMS.map((item, i) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={() => onSelectFolder(null)}
-            className={cn(
-              "parchment-hover flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-fortress-ink transition-colors",
-              i === 0 && !activeFolder && "bg-fortress-steel/25 font-semibold",
-            )}
-          >
-            <item.icon className={cn("h-4.5 w-4.5", i === 0 && !activeFolder && "text-fortress-steel")} />
-            {item.label}
-            {item.label === "All Notes" && (
-              <span className="ml-auto text-xs text-fortress-ink/60">{noteCount}</span>
-            )}
-          </button>
-        ))}
+        {NAV_ITEMS.map((item) => {
+          const active = section === item.id && !activeFolder;
+          const count = sectionCounts[item.id];
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectSection(item.id)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "parchment-hover flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-fortress-ink transition-colors",
+                active && "bg-fortress-steel/25 font-semibold",
+              )}
+            >
+              <item.icon className={cn("h-4.5 w-4.5", active && "text-fortress-steel")} />
+              {item.label}
+              {count !== undefined && (
+                <span className="ml-auto text-xs text-fortress-ink/60">{count}</span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
       {/* Folders */}
@@ -98,25 +115,38 @@ export function AppSidebar({
           Folders
         </p>
         <div className="space-y-0.5">
-          {FOLDERS.map((folder) => (
-            <button
-              key={folder.label}
-              type="button"
-              onClick={() => onSelectFolder(folder.label)}
-              className={cn(
-                "parchment-hover flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-fortress-ink transition-colors",
-                activeFolder === folder.label && "bg-fortress-steel/25 font-semibold",
+          {folders.map((folder) => (
+            <div key={folder} className="group relative">
+              <button
+                type="button"
+                onClick={() => onSelectFolder(folder)}
+                className={cn(
+                  "parchment-hover flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-fortress-ink transition-colors",
+                  activeFolder === folder && "bg-fortress-steel/25 font-semibold",
+                )}
+              >
+                <Folder className={cn("h-4.5 w-4.5 shrink-0", folderTone(folder).icon)} />
+                <span className="truncate">{folder}</span>
+                <span className="ml-auto text-xs text-fortress-ink/60 group-hover:opacity-0">
+                  {folderCounts[folder] ?? 0}
+                </span>
+              </button>
+              {isRemovable(folder) && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveFolder(folder)}
+                  aria-label={`Remove folder ${folder}`}
+                  title="Remove empty folder"
+                  className="absolute right-2 top-1/2 hidden -translate-y-1/2 rounded p-1 text-fortress-ink/60 hover:bg-fortress-ink/10 hover:text-fortress-ink focus-visible:block group-hover:block"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               )}
-            >
-              <Folder className={cn("h-4.5 w-4.5", folder.tone)} />
-              <span className="truncate">{folder.label}</span>
-              <span className="ml-auto text-xs text-fortress-ink/60">
-                {folderCounts[folder.label] ?? 0}
-              </span>
-            </button>
+            </div>
           ))}
           <button
             type="button"
+            onClick={onNewFolder}
             className="parchment-hover flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-fortress-ink/70 transition-colors"
           >
             <FolderPlus className="h-4.5 w-4.5" />
@@ -127,12 +157,6 @@ export function AppSidebar({
 
       {/* Footer: sync + profile pill */}
       <div className="border-t border-fortress-ink/20 px-4 py-4">
-        <div className="flex items-center gap-2 pb-3 text-sm text-fortress-ink">
-          <Github className="h-4.5 w-4.5" />
-          <span className="font-semibold">GitHub Sync:</span>
-          <span className="font-semibold text-folder-green">Active</span>
-          <span className="h-2 w-2 rounded-full bg-folder-green" />
-        </div>
         <button
           type="button"
           onClick={onOpenProfile}

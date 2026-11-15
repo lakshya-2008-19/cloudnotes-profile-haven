@@ -1,8 +1,13 @@
+import { checkFolderName, sameFolder } from "@/lib/folders";
 import {
   addNote as addLocalNote,
   deleteNote as deleteLocalNote,
+  getLocalFolders,
   getNotes as getLocalNotes,
   getSessionToken,
+  NOTE_CATEGORIES,
+  saveLocalFolders,
+  updateNote as updateLocalNote,
   type AuthMode,
   type Note,
 } from "@/lib/cloudnotes";
@@ -24,6 +29,8 @@ interface ApiNote {
   body: string;
   tags: string[];
   updatedAt: number;
+  favorite?: boolean;
+  deletedAt?: number | null;
   attachment?: { name: string; size: number; url: string };
 }
 
@@ -55,6 +62,8 @@ function fromApi(note: ApiNote): Note {
     body: note.body,
     tags: note.tags,
     updatedAt: note.updatedAt,
+    favorite: Boolean(note.favorite),
+    deletedAt: note.deletedAt ?? null,
     ...(note.attachment
       ? {
           attachment: {
@@ -134,4 +143,59 @@ export async function removeNote(mode: AuthMode | undefined, id: string): Promis
     return;
   }
   await request(`/api/notes/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** Star or unstar a note, or move it to / out of the trash. */
+export async function updateNote(
+  mode: AuthMode | undefined,
+  id: string,
+  patch: { favorite?: boolean; trashed?: boolean },
+): Promise<Note> {
+  if (!usesCloudNotes(mode)) return updateLocalNote(id, patch);
+  const payload = await request<{ note: ApiNote }>(`/api/notes/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!payload) throw new NotesApiError(500, "CloudNotes returned an empty response.");
+  return fromApi(payload.note);
+}
+
+/** The person's own folders (built-in ones are not included). */
+export async function loadFolders(mode: AuthMode | undefined): Promise<string[]> {
+  if (!usesCloudNotes(mode)) return getLocalFolders();
+  const payload = await request<{ folders: string[] }>("/api/folders");
+  return payload?.folders ?? [];
+}
+
+export async function createFolder(mode: AuthMode | undefined, rawName: string): Promise<string> {
+  const checked = checkFolderName(rawName);
+  if ("error" in checked) throw new NotesApiError(400, checked.error);
+  const { name } = checked;
+
+  if (!usesCloudNotes(mode)) {
+    const existing = getLocalFolders();
+    if ([...NOTE_CATEGORIES, ...existing].some((folder) => sameFolder(folder, name))) {
+      throw new NotesApiError(409, "You already have a folder with that name.");
+    }
+    saveLocalFolders([...existing, name]);
+    return name;
+  }
+  const payload = await request<{ name: string }>("/api/folders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  return payload?.name ?? name;
+}
+
+export async function deleteFolder(mode: AuthMode | undefined, name: string): Promise<void> {
+  if (!usesCloudNotes(mode)) {
+    if (getLocalNotes().some((note) => note.category === name)) {
+      throw new NotesApiError(409, "Move or delete the notes in this folder first.");
+    }
+    saveLocalFolders(getLocalFolders().filter((folder) => folder !== name));
+    return;
+  }
+  await request(`/api/folders/${encodeURIComponent(name)}`, { method: "DELETE" });
 }

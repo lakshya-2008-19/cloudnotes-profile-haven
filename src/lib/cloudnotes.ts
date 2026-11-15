@@ -24,6 +24,10 @@ export interface Note {
   tags: string[];
   attachment?: NoteAttachment;
   updatedAt: number;
+  /** Starred by the person; shown under Favorites. */
+  favorite?: boolean;
+  /** When the note was moved to the trash; absent or null for live notes. */
+  deletedAt?: number | null;
 }
 
 export interface Profile {
@@ -59,6 +63,7 @@ const NAME_KEY = "userName";
 const AVATAR_KEY = "userAvatar";
 const PRESET_KEY = "userAvatarPreset";
 const NOTES_KEY = "cloudNotes";
+const FOLDERS_KEY = "cloudNoteFolders";
 
 /* ---------- auth ---------- */
 
@@ -288,6 +293,37 @@ export function addNote(
 
 export function deleteNote(id: string) {
   saveNotes(getNotes().filter((n) => n.id !== id));
+}
+
+/** Star or unstar a note, or move it to / out of the trash (local and guest sessions). */
+export function updateNote(id: string, patch: { favorite?: boolean; trashed?: boolean }): Note {
+  const notes = getNotes();
+  const index = notes.findIndex((n) => n.id === id);
+  const current = notes[index];
+  if (!current) throw new Error("Note not found.");
+  const next: Note = {
+    ...current,
+    ...(patch.favorite === undefined ? {} : { favorite: patch.favorite }),
+    ...(patch.trashed === undefined ? {} : { deletedAt: patch.trashed ? Date.now() : null }),
+  };
+  notes[index] = next;
+  saveNotes(notes);
+  return next;
+}
+
+/* ---------- custom folders (local and guest sessions) ---------- */
+
+export function getLocalFolders(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalFolders(folders: string[]) {
+  localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
 }
 
 /** Strip lightweight markdown for card excerpts. */

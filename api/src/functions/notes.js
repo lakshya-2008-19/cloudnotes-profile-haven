@@ -20,17 +20,22 @@ app.http("notes", {
 });
 
 app.http("noteById", {
-  methods: ["DELETE"],
+  methods: ["PATCH", "DELETE"],
   authLevel: "anonymous",
   route: "notes/{id}",
   handler: protectedHandler(async ({ request, principal, supabase }) => {
-    await createNotesService(supabase).remove(principal.userId, request.params.id);
+    const service = createNotesService(supabase);
+    if (request.method === "PATCH") {
+      const note = await service.update(principal.userId, request.params.id, await readJson(request));
+      return { status: 200, jsonBody: { note } };
+    }
+    await service.remove(principal.userId, request.params.id);
     return { status: 204 };
   }),
 });
 
 // Lets you confirm a deployment is wired up without exposing any secret values.
-// `database` / `storage` / `profiles` / `accounts` report ok, bad_key, table_missing, unreachable or error.
+// `database` / `storage` / `profiles` / `accounts` / `folders` report ok, bad_key, table_missing, unreachable or error.
 app.http("health", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -44,10 +49,11 @@ app.http("health", {
     } catch (error) {
       // The client itself failed to start (for example a missing WebSocket on Node 20).
       const detail = safeDetail(error);
-      checks = { database: "error", storage: "error", profiles: "error", accounts: "error", databaseDetail: detail };
+      checks = { database: "error", storage: "error", profiles: "error", accounts: "error", folders: "error", databaseDetail: detail };
     }
     const ok = checks.database === "ok" && checks.storage === "ok" && checks.profiles === "ok" &&
-      checks.accounts === "ok";
+      checks.accounts === "ok" &&
+      checks.folders === "ok";
     const settings = ok ? undefined : describeSettings();
     return { status: 200, jsonBody: { ok, supabaseConfigured, ...checks, settings } };
   },

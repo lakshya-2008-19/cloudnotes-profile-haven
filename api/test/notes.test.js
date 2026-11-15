@@ -125,7 +125,7 @@ describe("notes service", () => {
 
   it.each([
     ["an empty title", note({ title: "   " })],
-    ["an unknown category", note({ category: "Secrets" })],
+    ["an invalid folder name", note({ category: "<b>Secrets</b>" })],
     ["tags that are not text", note({ tags: [1] })],
     ["a non-object body", "nope"],
   ])("rejects %s", async (_label, input) => {

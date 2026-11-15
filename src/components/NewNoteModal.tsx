@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bold, Code, FileText, Italic, Link2, Paperclip, X } from "lucide-react";
-import { NOTE_CATEGORIES, type AuthMode, type Note } from "@/lib/cloudnotes";
+import { type AuthMode, type Note } from "@/lib/cloudnotes";
 import { createNote, NotesApiError, usesCloudNotes } from "@/lib/notes-service";
 import {
   MAX_NOTE_ATTACHMENT_SIZE,
@@ -31,6 +31,10 @@ interface NewNoteModalProps {
   onOpenChange: (open: boolean) => void;
   /** How the current session stores notes (account API vs this browser). */
   mode: AuthMode | undefined;
+  /** Folders to choose from (built-in and custom). */
+  folders: readonly string[];
+  /** Folder to preselect, for example the one currently open. */
+  defaultFolder?: string | null;
   /** Fired with the saved note so the grid can show it. */
   onSaved: (note: Note) => void;
   /** Fired when the API reports the account session has ended. */
@@ -38,9 +42,17 @@ interface NewNoteModalProps {
 }
 
 
-export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }: NewNoteModalProps) {
+export function NewNoteModal({
+  open,
+  onOpenChange,
+  mode,
+  folders,
+  defaultFolder,
+  onSaved,
+  onSignedOut,
+}: NewNoteModalProps) {
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<string>(NOTE_CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(defaultFolder ?? folders[0] ?? "General Study");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
   const [attachment, setAttachment] = useState<NoteAttachment | undefined>();
@@ -48,6 +60,11 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  // Each time the form opens, start on the open folder (if any).
+  useEffect(() => {
+    if (open && defaultFolder) setCategory(defaultFolder);
+  }, [open, defaultFolder]);
 
   function handleAttachment(file: File | undefined) {
     if (!file) return;
@@ -153,7 +170,7 @@ export function NewNoteModal({ open, onOpenChange, mode, onSaved, onSignedOut }:
                 <SelectValue placeholder="Pick a category" />
               </SelectTrigger>
               <SelectContent>
-                {NOTE_CATEGORIES.map((c) => (
+                {folders.map((c) => (
                   <SelectItem key={c} value={c}>
                     {c}
                   </SelectItem>

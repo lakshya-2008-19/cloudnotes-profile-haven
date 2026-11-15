@@ -47,11 +47,11 @@ The browser never receives a Supabase key. The `/api` functions hold the service
 
 ### Set it up
 
-1. **Supabase** – run the files in `supabase/migrations/` in the SQL editor, in order: `20261113090000_cloudnotes_api.sql` (the `cn_notes` table and the private `note-attachments` bucket) and `20261114070000_cloudnotes_profiles.sql` (the `cn_profiles` table, so your name and photo follow your account) and `20261115090000_cloudnotes_accounts.sql` (the `cn_users` and `cn_sessions` tables for registration and sign-in). Row-level security is on with no public access. Then copy the project URL and the `service_role` key from *Project Settings → API*.
+1. **Supabase** – run the files in `supabase/migrations/` in the SQL editor, in order: `20261113090000_cloudnotes_api.sql` (the `cn_notes` table and the private `note-attachments` bucket) and `20261114070000_cloudnotes_profiles.sql` (the `cn_profiles` table, so your name and photo follow your account) and `20261115090000_cloudnotes_accounts.sql` (the `cn_users` and `cn_sessions` tables for registration and sign-in) and `20261115120000_cloudnotes_folders_trash.sql` (custom folders, favorites and the trash). Row-level security is on with no public access. Then copy the project URL and the `service_role` key from *Project Settings → API*.
 2. **Azure** – create a Static Web App (deployment source: *Other*), and copy its deployment token into a GitHub repository secret named `AZURE_STATIC_WEB_APPS_API_TOKEN`.
 3. **App settings** – in the Static Web App, open *Settings → Environment variables* and add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never give these a `VITE_` prefix; that would publish them in the browser bundle.
 4. **Deploy** – push to `main`. `.github/workflows/azure-static-web-apps.yml` runs the tests, builds the site into `dist/client`, and uploads it together with `api/`.
-5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true,"database":"ok","storage":"ok","profiles":"ok","accounts":"ok"}`.
+5. **Check** – open `https://<your-app>.azurestaticapps.net/api/health`; it should return `{"ok":true,"supabaseConfigured":true,"database":"ok","storage":"ok","profiles":"ok","accounts":"ok","folders":"ok"}`.
 
 ### Run it locally with the API
 

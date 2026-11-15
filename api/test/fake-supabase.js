@@ -14,6 +14,7 @@ function createFakeSupabase() {
     const builder = {
       select: () => builder,
       insert: (payload) => ((state.op = "insert"), (state.payload = payload), builder),
+      update: (payload) => ((state.op = "update"), (state.payload = payload), builder),
       delete: () => ((state.op = "delete"), builder),
       eq: (column, value) => (state.filters.push([column, value]), builder),
       order: () => builder,
@@ -32,8 +33,19 @@ function createFakeSupabase() {
           }
           row.id = crypto.randomUUID();
         }
+        if (
+          name === "cn_folders" &&
+          rows.some((r) => r.owner_id === row.owner_id && r.name === row.name)
+        ) {
+          return { data: null, error: { code: "23505", message: "duplicate key value" } };
+        }
         rows.push(row);
         return { data: state.single ? row : [row], error: null };
+      }
+      if (state.op === "update") {
+        const changed = rows.filter(matches);
+        changed.forEach((row) => Object.assign(row, state.payload));
+        return { data: changed, error: null };
       }
       if (state.op === "delete") {
         const removed = rows.filter(matches);

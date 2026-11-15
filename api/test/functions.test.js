@@ -60,6 +60,7 @@ describe("HTTP functions", () => {
     installFakes();
     require("../src/functions/auth");
     require("../src/functions/notes");
+    require("../src/functions/folders");
     require("../src/functions/profile");
   });
 
@@ -107,7 +108,10 @@ describe("HTTP functions", () => {
       methods: ["GET", "POST"],
       authLevel: "anonymous",
     });
-    expect(handlers.noteById).toMatchObject({ route: "notes/{id}", methods: ["DELETE"] });
+    expect(handlers.noteById).toMatchObject({
+      route: "notes/{id}",
+      methods: ["PATCH", "DELETE"],
+    });
     expect(handlers.health.route).toBe("health");
   });
 
@@ -149,6 +153,45 @@ describe("HTTP functions", () => {
     expect(deleted.status).toBe(204);
   });
 
+  it("stars, trashes, restores and lists folders over HTTP", async () => {
+    await register("user-c");
+    const created = await call(
+      "notes",
+      makeRequest({
+        method: "POST",
+        user: "user-c",
+        body: { title: "Quantum", category: "Physics", body: "x" },
+      }),
+    );
+    const { id } = created.jsonBody.note;
+
+    const starred = await call(
+      "noteById",
+      makeRequest({ method: "PATCH", user: "user-c", params: { id }, body: { favorite: true } }),
+    );
+    expect(starred.jsonBody.note.favorite).toBe(true);
+    const trashed = await call(
+      "noteById",
+      makeRequest({ method: "PATCH", user: "user-c", params: { id }, body: { trashed: true } }),
+    );
+    expect(trashed.jsonBody.note.deletedAt).toEqual(expect.any(Number));
+
+    const folder = await call(
+      "folders",
+      makeRequest({ method: "POST", user: "user-c", body: { name: "Physics" } }),
+    );
+    expect(folder.status).toBe(201);
+    expect((await call("folders", makeRequest({ user: "user-c" }))).jsonBody.folders).toEqual([
+      "Physics",
+    ]);
+    const blocked = await call(
+      "folderByName",
+      makeRequest({ method: "DELETE", user: "user-c", params: { name: "Physics" } }),
+    );
+    expect(blocked.status).toBe(409);
+    expect((await call("folders", makeRequest({ user: null }))).status).toBe(401);
+  });
+
   it("returns 400 for invalid JSON and for invalid notes", async () => {
     const badJson = await call("notes", makeRequest({ method: "POST", rawBody: "{nope" }));
     expect(badJson.status).toBe(400);
@@ -172,6 +215,7 @@ describe("HTTP functions", () => {
         storage: "ok",
         profiles: "ok",
         accounts: "ok",
+        folders: "ok",
       },
     });
   });

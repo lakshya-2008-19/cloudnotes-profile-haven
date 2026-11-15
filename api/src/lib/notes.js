@@ -21,6 +21,8 @@ const LIST_LIMIT = 500;
 const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx"];
 const CATEGORIES = ["Azure Services", "Algorithms", "Databases", "General Study"];
+const MAX_FOLDER_NAME = 30;
+const FOLDER_NAME_RE = /^[\p{L}\p{N} &_.,'()+-]+$/u;
 
 const MAX_TITLE = 200;
 const MAX_BODY = 20000;
@@ -38,6 +40,18 @@ class HttpError extends Error {
 }
 
 /* ---------- validation ---------- */
+
+/** Folder names are what notes use as their category; built-ins and custom ones alike. */
+function normalizeFolderName(value) {
+  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  if (!name || name.length > MAX_FOLDER_NAME || !FOLDER_NAME_RE.test(name)) {
+    throw new HttpError(
+      400,
+      `Folder names are 1 to ${MAX_FOLDER_NAME} characters: letters, numbers, spaces and & _ . , ' ( ) + - only.`,
+    );
+  }
+  return name;
+}
 
 function safeFileName(name) {
   const base = String(name).split(/[\\/]/).pop() || "";
@@ -95,7 +109,7 @@ function parseNewNote(input) {
   if (title.length > MAX_TITLE)
     throw new HttpError(400, `Title must be ${MAX_TITLE} characters or fewer.`);
 
-  if (!CATEGORIES.includes(input.category)) throw new HttpError(400, "Unknown category.");
+  const category = normalizeFolderName(input.category);
 
   const body = typeof input.body === "string" ? input.body.trim() : "";
   if (body.length > MAX_BODY)
@@ -113,7 +127,7 @@ function parseNewNote(input) {
 
   return {
     title,
-    category: input.category,
+    category,
     body,
     tags,
     attachment: parseAttachment(input.attachment),
@@ -134,6 +148,8 @@ function toApiNote(row, signedUrl) {
     body: row.body,
     tags: row.tags ?? [],
     updatedAt: Date.parse(row.updated_at),
+    favorite: Boolean(row.favorite),
+    deletedAt: row.deleted_at ? Date.parse(row.deleted_at) : null,
   };
   if (row.attachment_path && signedUrl) {
     note.attachment = { name: row.attachment_name, size: row.attachment_size, url: signedUrl };
@@ -211,6 +227,35 @@ function createNotesService(supabase) {
       return toApiNote(data, urls.get(data.attachment_path));
     },
 
+    /** Star/unstar a note or move it to / out of the trash. Other fields are never touched. */
+    async update(userId, id, patch) {
+      if (!UUID_RE.test(id)) throw new HttpError(404, "Note not found.");
+      if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+        throw new HttpError(400, "Request body must be a JSON object.");
+      }
+      const changes = {};
+      if (patch.favorite !== undefined) {
+        if (typeof patch.favorite !== "boolean") throw new HttpError(400, "Invalid favorite flag.");
+        changes.favorite = patch.favorite;
+      }
+      if (patch.trashed !== undefined) {
+        if (typeof patch.trashed !== "boolean") throw new HttpError(400, "Invalid trash flag.");
+        changes.deleted_at = patch.trashed ? new Date().toISOString() : null;
+      }
+      if (Object.keys(changes).length === 0) throw new HttpError(400, "Nothing to update.");
+
+      const { data, error } = await supabase
+        .from(TABLE)
+        .update(changes)
+        .eq("id", id)
+        .eq("owner_id", userId)
+        .select();
+      if (error) throw error;
+      if (!data || data.length === 0) throw new HttpError(404, "Note not found.");
+      const urls = await signUrls(data);
+      return toApiNote(data[0], urls.get(data[0].attachment_path));
+    },
+
     async remove(userId, id) {
       if (!UUID_RE.test(id)) throw new HttpError(404, "Note not found.");
       const { data, error } = await supabase
@@ -255,7 +300,7 @@ function safeDetail(error) {
 
 /** Probe the database and storage bucket; never returns secret values. */
 async function checkSupabase(supabase) {
-  const result = { database: "ok", storage: "ok", profiles: "ok", accounts: "ok" };
+  const result = { database: "ok", storage: "ok", profiles: "ok", accounts: "ok", folders: "ok" };
   try {
     const { error } = await supabase.from(TABLE).select("id").limit(1);
     if (error) {
@@ -271,6 +316,12 @@ async function checkSupabase(supabase) {
     if (error) result.profiles = classifySupabaseError(error);
   } catch (error) {
     result.profiles = classifySupabaseError(error);
+  }
+  try {
+    const { error } = await supabase.from("cn_folders").select("name").limit(1);
+    if (error) result.folders = classifySupabaseError(error);
+  } catch (error) {
+    result.folders = classifySupabaseError(error);
   }
   try {
     const users = await supabase.from("cn_users").select("id").limit(1);
@@ -297,6 +348,7 @@ module.exports = {
   CATEGORIES,
   HttpError,
   MAX_ATTACHMENT_BYTES,
+  normalizeFolderName,
   TABLE,
   createNotesService,
   parseNewNote,

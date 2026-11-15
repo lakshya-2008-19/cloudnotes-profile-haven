@@ -10,6 +10,7 @@ import {
   MoreVertical,
   Paperclip,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
@@ -27,10 +28,21 @@ import {
   type Note,
   type Profile,
 } from "@/lib/cloudnotes";
-import { loadNotes, NotesApiError, removeNote, usesCloudNotes } from "@/lib/notes-service";
+import { folderTone, listFolders, sameFolder } from "@/lib/folders";
+import {
+  createFolder,
+  deleteFolder,
+  loadFolders,
+  loadNotes,
+  NotesApiError,
+  removeNote,
+  updateNote,
+  usesCloudNotes,
+} from "@/lib/notes-service";
 import { syncProfileOnLoad } from "@/lib/profile-service";
-import { AppSidebar } from "@/components/AppSidebar";
+import { AppSidebar, type Section } from "@/components/AppSidebar";
 import { EditProfileModal } from "@/components/EditProfileModal";
+import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NewNoteModal } from "@/components/NewNoteModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -72,11 +84,23 @@ export const Route = createFileRoute("/")({
   component: Dashboard,
 });
 
-const FOLDER_TONE: Record<string, { icon: string; chip: string }> = {
-  "Azure Services": { icon: "text-folder-blue", chip: "bg-folder-blue/10 text-folder-blue" },
-  Algorithms: { icon: "text-folder-purple", chip: "bg-folder-purple/10 text-folder-purple" },
-  Databases: { icon: "text-folder-green", chip: "bg-folder-green/10 text-folder-green" },
-  "General Study": { icon: "text-folder-amber", chip: "bg-folder-amber/10 text-folder-amber" },
+const RECENT_DAYS = 7;
+const RECENT_MS = RECENT_DAYS * 24 * 60 * 60 * 1000;
+
+const SECTION_TITLES: Record<Section, string> = {
+  all: "All Notes",
+  favorites: "Favorites",
+  categories: "Categories",
+  recent: "Recent Notes",
+  trash: "Trash",
+};
+
+const EMPTY_MESSAGES: Record<Section, string> = {
+  all: "No notes match this view yet. Create your first one with “New Note”.",
+  favorites: "No favorites yet. Tap the bookmark on a note to keep it here.",
+  categories: "No notes in any folder yet. Create one with “New Note”.",
+  recent: `Nothing changed in the last ${RECENT_DAYS} days.`,
+  trash: "The trash is empty. Deleted notes wait here until you remove them for good.",
 };
 
 function Dashboard() {
@@ -88,12 +112,15 @@ function Dashboard() {
     preset: "knight",
   });
   const [notes, setNotes] = useState<Note[]>([]);
+  const [customFolders, setCustomFolders] = useState<string[]>([]);
   const [mode, setMode] = useState<AuthMode | undefined>();
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [section, setSection] = useState<Section>("all");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [newNoteOpen, setNewNoteOpen] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
   const leaveToLogin = useCallback(() => {
@@ -105,7 +132,16 @@ function Dashboard() {
     async (authMode: AuthMode) => {
       setLoadError("");
       try {
-        setNotes(await loadNotes(authMode));
+        const [loadedNotes, loadedFolders] = await Promise.all([
+          loadNotes(authMode),
+          // Custom folders are a bonus: if they cannot load, the notes still open.
+          loadFolders(authMode).catch((error: unknown) => {
+            if (error instanceof NotesApiError && error.isSignedOut) throw error;
+            return [] as string[];
+          }),
+        ]);
+        setNotes(loadedNotes);
+        setCustomFolders(loadedFolders);
       } catch (error) {
         if (error instanceof NotesApiError && error.isSignedOut) {
           leaveToLogin();
@@ -160,51 +196,387 @@ function Dashboard() {
     };
   }, [navigate, leaveToLogin, reloadNotes]);
 
+  const liveNotes = useMemo(() => notes.filter((n) => !n.deletedAt), [notes]);
+  const trashedNotes = useMemo(() => notes.filter((n) => n.deletedAt), [notes]);
+
+  const folders = useMemo(
+    () => listFolders(NOTE_CATEGORIES, customFolders, notes.map((n) => n.category)),
+    [customFolders, notes],
+  );
+
   const folderCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const note of notes) counts[note.category] = (counts[note.category] ?? 0) + 1;
+    for (const note of liveNotes) counts[note.category] = (counts[note.category] ?? 0) + 1;
     return counts;
-  }, [notes]);
+  }, [liveNotes]);
+
+  const sectionCounts = useMemo(() => {
+    const cutoff = Date.now() - RECENT_MS;
+    return {
+      all: liveNotes.length,
+      favorites: liveNotes.filter((n) => n.favorite).length,
+      recent: liveNotes.filter((n) => n.updatedAt >= cutoff).length,
+      trash: trashedNotes.length,
+    };
+  }, [liveNotes, trashedNotes]);
+
+  const inTrash = section === "trash" && !activeFolder;
 
   const visibleNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return notes
-      .filter((n) => (activeFolder ? n.category === activeFolder : true))
-      .filter((n) =>
-        q
-          ? n.title.toLowerCase().includes(q) ||
+    let pool: Note[];
+    if (activeFolder) {
+      pool = liveNotes.filter((n) => sameFolder(n.category, activeFolder));
+    } else if (section === "trash") {
+      pool = trashedNotes;
+    } else if (section === "favorites") {
+      pool = liveNotes.filter((n) => n.favorite);
+    } else if (section === "recent") {
+      const cutoff = Date.now() - RECENT_MS;
+      pool = liveNotes.filter((n) => n.updatedAt >= cutoff);
+    } else {
+      pool = liveNotes;
+    }
+    const matching = q
+      ? pool.filter(
+          (n) =>
+            n.title.toLowerCase().includes(q) ||
             n.body.toLowerCase().includes(q) ||
-            n.tags.some((t) => t.toLowerCase().includes(q))
-          : true,
-      );
-  }, [notes, search, activeFolder]);
+            n.category.toLowerCase().includes(q) ||
+            n.tags.some((t) => t.toLowerCase().includes(q)),
+        )
+      : pool;
+    const key = (n: Note) => (inTrash ? (n.deletedAt ?? 0) : n.updatedAt);
+    return [...matching].sort((a, b) => key(b) - key(a));
+  }, [liveNotes, trashedNotes, search, section, activeFolder, inTrash]);
 
-  async function handleDelete(id: string) {
+  // Categories view: the visible notes grouped under their folder.
+  const groupedNotes = useMemo(() => {
+    if (section !== "categories" || activeFolder) return [];
+    return folders
+      .map((folder) => ({
+        folder,
+        notes: visibleNotes.filter((n) => sameFolder(n.category, folder)),
+      }))
+      .filter((group) => group.notes.length > 0);
+  }, [section, activeFolder, folders, visibleNotes]);
+
+  function selectSection(next: Section) {
+    setSection(next);
+    setActiveFolder(null);
+    setSearch("");
+  }
+
+  function selectFolder(folder: string | null) {
+    setSection("all");
+    setActiveFolder(folder);
+  }
+
+  /** Run an API action, signing out on an ended session and toasting any other failure. */
+  async function attempt<T>(
+    action: () => Promise<T>,
+    fallback: string,
+  ): Promise<{ ok: true; value: T } | { ok: false }> {
     try {
-      await removeNote(mode, id);
-      setNotes((current) => current.filter((note) => note.id !== id));
-      toast("Note deleted");
+      return { ok: true, value: await action() };
+    } catch (error) {
+      if (error instanceof NotesApiError && error.isSignedOut) leaveToLogin();
+      else toast.error(error instanceof Error ? error.message : fallback);
+      return { ok: false };
+    }
+  }
+
+  function replaceNote(updated: Note) {
+    setNotes((current) => current.map((n) => (n.id === updated.id ? updated : n)));
+  }
+
+  async function toggleFavorite(note: Note) {
+    const result = await attempt(
+      () => updateNote(mode, note.id, { favorite: !note.favorite }),
+      "The note could not be updated.",
+    );
+    if (result.ok) {
+      const updated = result.value;
+      replaceNote(updated);
+      toast(updated.favorite ? "Added to Favorites" : "Removed from Favorites");
+    }
+  }
+
+  async function moveToTrash(note: Note) {
+    const result = await attempt(
+      () => updateNote(mode, note.id, { trashed: true }),
+      "The note could not be moved to the trash.",
+    );
+    if (result.ok) {
+      const updated = result.value;
+      replaceNote(updated);
+      toast("Moved to Trash", {
+        action: {
+          label: "Undo",
+          onClick: () => void restoreNote(updated, false),
+        },
+      });
+    }
+  }
+
+  async function restoreNote(note: Note, announce = true) {
+    const result = await attempt(
+      () => updateNote(mode, note.id, { trashed: false }),
+      "The note could not be restored.",
+    );
+    if (result.ok) {
+      replaceNote(result.value);
+      if (announce) toast("Note restored");
+    }
+  }
+
+  async function deleteForever(note: Note) {
+    const result = await attempt(
+      () => removeNote(mode, note.id),
+      "The note could not be deleted.",
+    );
+    if (result.ok) setNotes((current) => current.filter((n) => n.id !== note.id));
+  }
+
+  async function emptyTrash() {
+    const ids = trashedNotes.map((n) => n.id);
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        await removeNote(mode, id);
+      } catch (error) {
+        if (error instanceof NotesApiError && error.isSignedOut) {
+          leaveToLogin();
+          return;
+        }
+        failed.push(id);
+      }
+    }
+    setNotes((current) => current.filter((n) => !ids.includes(n.id) || failed.includes(n.id)));
+    if (failed.length > 0) toast.error("Some notes could not be deleted. Try again.");
+    else toast("Trash emptied");
+  }
+
+  async function handleCreateFolder(name: string) {
+    try {
+      const created = await createFolder(mode, name);
+      setCustomFolders((current) => [...current, created]);
+      selectFolder(created);
+      toast(`Folder “${created}” created`);
     } catch (error) {
       if (error instanceof NotesApiError && error.isSignedOut) {
         leaveToLogin();
         return;
       }
-      toast.error(error instanceof Error ? error.message : "The note could not be deleted.");
+      throw error;
     }
+  }
+
+  const isRemovable = (folder: string) =>
+    customFolders.some((f) => f === folder) && !notes.some((n) => n.category === folder);
+
+  async function removeFolder(folder: string) {
+    const result = await attempt(
+      () => deleteFolder(mode, folder),
+      "The folder could not be removed.",
+    );
+    if (!result.ok) return;
+    setCustomFolders((current) => current.filter((f) => f !== folder));
+    if (activeFolder === folder) selectFolder(null);
   }
 
   if (!hydrated) {
     return <div className="min-h-screen bg-background" />;
   }
 
+  const title = activeFolder ?? SECTION_TITLES[section];
+  const showFolderCards = !activeFolder && (section === "all" || section === "categories");
+
+  function renderActions(note: Note) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="Note actions"
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {note.deletedAt ? (
+            <>
+              <DropdownMenuItem onClick={() => void restoreNote(note)}>
+                <RotateCcw className="h-4 w-4" />
+                Restore
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-destructive"
+                onClick={() => void deleteForever(note)}
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete forever
+              </DropdownMenuItem>
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={() => void toggleFavorite(note)}>
+                <Bookmark className="h-4 w-4" />
+                {note.favorite ? "Remove from Favorites" : "Add to Favorites"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-destructive"
+                onClick={() => void moveToTrash(note)}
+              >
+                <Trash2 className="h-4 w-4" />
+                Move to Trash
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  function renderBookmark(note: Note) {
+    if (note.deletedAt) return null;
+    return (
+      <button
+        type="button"
+        aria-label={note.favorite ? "Remove from Favorites" : "Add to Favorites"}
+        aria-pressed={Boolean(note.favorite)}
+        onClick={() => void toggleFavorite(note)}
+        className={cn(
+          "rounded-md p-1 transition-colors hover:bg-accent",
+          note.favorite ? "text-folder-amber" : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <Bookmark className={cn("h-4 w-4", note.favorite && "fill-current")} />
+      </button>
+    );
+  }
+
+  function renderCard(note: Note) {
+    return (
+      <article
+        key={note.id}
+        className={cn(
+          "relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
+          note.deletedAt && "opacity-80",
+        )}
+      >
+        <div className="absolute right-3 top-3 flex items-center gap-1">
+          {renderBookmark(note)}
+          {renderActions(note)}
+        </div>
+
+        <span className="inline-flex items-center gap-1 self-start rounded-full bg-folder-green/10 px-2 py-0.5 text-[11px] font-semibold text-folder-green">
+          <Cloud className="h-3 w-3" />
+          {usesCloudNotes(mode) ? "Saved to your account ✓" : "Saved on this device"}
+        </span>
+
+        <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold",
+              folderTone(note.category).chip,
+            )}
+          >
+            <Folder className="h-3 w-3" />
+            {note.category}
+          </span>
+          {note.tags[0] && (
+            <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+              #{note.tags[0]}
+            </span>
+          )}
+        </div>
+        <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{excerptOf(note.body)}</p>
+
+        {note.attachment && !note.deletedAt && (
+          <a
+            href={note.attachment.dataUrl}
+            download={note.attachment.name}
+            className="mt-3 inline-flex max-w-full items-center gap-2 self-start text-sm font-medium text-primary hover:underline"
+            title={`Download ${note.attachment.name}`}
+          >
+            <FileText className="h-4 w-4 shrink-0" />
+            <span className="truncate">{note.attachment.name}</span>
+          </a>
+        )}
+
+        <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
+          <span>
+            {note.deletedAt
+              ? `Deleted ${formatDistanceToNow(note.deletedAt, { addSuffix: true })}`
+              : `Modified ${formatDistanceToNow(note.updatedAt, { addSuffix: true })}`}
+          </span>
+          {note.attachment ? (
+            <Paperclip className="h-3.5 w-3.5" aria-label="Has attachment" />
+          ) : null}
+        </div>
+      </article>
+    );
+  }
+
+  function renderRow(note: Note) {
+    return (
+      <div key={note.id} className="flex items-center gap-4 px-4 py-3">
+        <Folder className={cn("h-5 w-5 shrink-0", folderTone(note.category).icon)} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{note.title}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {note.category} · {excerptOf(note.body, 90)}
+          </p>
+        </div>
+        {note.attachment && !note.deletedAt && (
+          <a
+            href={note.attachment.dataUrl}
+            download={note.attachment.name}
+            aria-label={`Download ${note.attachment.name}`}
+            title={`Download ${note.attachment.name}`}
+            className="shrink-0 rounded-md p-1 text-primary hover:bg-accent"
+          >
+            <Paperclip className="h-4 w-4" />
+          </a>
+        )}
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatDistanceToNow(note.deletedAt ?? note.updatedAt, { addSuffix: true })}
+        </span>
+        {renderBookmark(note)}
+        {renderActions(note)}
+      </div>
+    );
+  }
+
+  function renderNotes(list: Note[]) {
+    return view === "grid" ? (
+      <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {list.map(renderCard)}
+      </div>
+    ) : (
+      <div className="mt-3 divide-y divide-border rounded-xl border border-border bg-card">
+        {list.map(renderRow)}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-background">
       <AppSidebar
         profile={profile}
-        noteCount={notes.length}
+        sectionCounts={sectionCounts}
+        folders={folders}
         folderCounts={folderCounts}
+        isRemovable={isRemovable}
+        section={section}
         activeFolder={activeFolder}
-        onSelectFolder={setActiveFolder}
+        onSelectSection={selectSection}
+        onSelectFolder={selectFolder}
+        onNewFolder={() => setNewFolderOpen(true)}
+        onRemoveFolder={(folder) => void removeFolder(folder)}
         onOpenProfile={() => setProfileOpen(true)}
         mode={mode}
         onSignOut={() => signOut(mode)}
@@ -215,9 +587,7 @@ function Dashboard() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight">My Study Notes</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Dashboard / {activeFolder ?? "All Notes"}
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">Dashboard / {title}</p>
           </div>
           <div className="flex items-center gap-3">
             <div className="relative w-72">
@@ -273,171 +643,77 @@ function Dashboard() {
         )}
 
         {/* Subject folders */}
-        <section className="mt-6">
-          <h2 className="text-xl font-bold">Subject Folders</h2>
-          <div className="mt-3 flex flex-wrap gap-4">
-            {NOTE_CATEGORIES.map((cat) => (
+        {showFolderCards && (
+          <section className="mt-6">
+            <h2 className="text-xl font-bold">Subject Folders</h2>
+            <div className="mt-3 flex flex-wrap gap-4">
+              {folders.map((folder) => (
+                <button
+                  key={folder}
+                  type="button"
+                  onClick={() => selectFolder(folder)}
+                  className="flex min-w-56 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md"
+                >
+                  <Folder className={cn("h-6 w-6", folderTone(folder).icon)} />
+                  <span className="font-semibold">{folder}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {folderCounts[folder] ?? 0} notes
+                  </span>
+                </button>
+              ))}
               <button
-                key={cat}
                 type="button"
-                onClick={() => setActiveFolder(activeFolder === cat ? null : cat)}
-                className={cn(
-                  "flex min-w-56 items-center gap-3 rounded-xl border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md",
-                  activeFolder === cat ? "border-primary ring-2 ring-ring" : "border-border",
-                )}
+                onClick={() => setNewFolderOpen(true)}
+                className="flex min-w-40 items-center justify-center rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
-                <Folder className={cn("h-6 w-6", FOLDER_TONE[cat]?.icon)} />
-                <span className="font-semibold">{cat}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {folderCounts[cat] ?? 0} notes
-                </span>
+                Add New
               </button>
-            ))}
-            <button
-              type="button"
-              className="flex min-w-40 items-center justify-center rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              Add New
-            </button>
-          </div>
-        </section>
+            </div>
+          </section>
+        )}
 
         {/* Notes */}
         <section className="mt-6 pb-10">
-          <h2 className="text-xl font-bold">Recent Notes</h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold">
+              {activeFolder || section === "all" ? (activeFolder ?? "Recent Notes") : title}
+            </h2>
+            {inTrash && trashedNotes.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => void emptyTrash()}>
+                <Trash2 className="h-4 w-4" />
+                Empty Trash
+              </Button>
+            )}
+          </div>
+          {inTrash && trashedNotes.length > 0 && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Restore a note to bring it back, or delete it forever.
+            </p>
+          )}
+
           {visibleNotes.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
-              No notes match this view yet. Create your first one with “New Note”.
+              {search.trim()
+                ? "No notes match your search."
+                : activeFolder
+                  ? "This folder is empty. Add a note with “New Note”."
+                  : EMPTY_MESSAGES[section]}
             </p>
-          ) : view === "grid" ? (
-            <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {visibleNotes.map((note) => (
-                <article
-                  key={note.id}
-                  className="relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <div className="absolute right-3 top-3 flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Bookmark note"
-                      className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                    >
-                      <Bookmark className="h-4 w-4" />
-                    </button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="Note actions"
-                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          className="text-destructive"
-                          onClick={() => void handleDelete(note.id)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Delete note
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  <span className="inline-flex items-center gap-1 self-start rounded-full bg-folder-green/10 px-2 py-0.5 text-[11px] font-semibold text-folder-green">
-                    <Cloud className="h-3 w-3" />
-                    {usesCloudNotes(mode) ? "Saved to your account ✓" : "Saved on this device"}
+          ) : section === "categories" && !activeFolder ? (
+            groupedNotes.map((group) => (
+              <div key={group.folder} className="mt-5">
+                <h3 className="flex items-center gap-2 text-base font-bold">
+                  <Folder className={cn("h-5 w-5", folderTone(group.folder).icon)} />
+                  {group.folder}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {group.notes.length}
                   </span>
-
-                  <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>
-                  {note.tags[0] && (
-                    <span
-                      className={cn(
-                        "mt-1.5 inline-flex self-start rounded-md px-2 py-0.5 text-xs font-semibold",
-                        FOLDER_TONE[note.category]?.chip ?? "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      #{note.tags[0]}
-                    </span>
-                  )}
-                  <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">
-                    {excerptOf(note.body)}
-                  </p>
-
-                  {note.attachment && (
-                    <a
-                      href={note.attachment.dataUrl}
-                      download={note.attachment.name}
-                      className="mt-3 inline-flex max-w-full items-center gap-2 self-start text-sm font-medium text-primary hover:underline"
-                      title={`Download ${note.attachment.name}`}
-                    >
-                      <FileText className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{note.attachment.name}</span>
-                    </a>
-                  )}
-
-                  <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-                    <span>Modified {formatDistanceToNow(note.updatedAt, { addSuffix: true })}</span>
-                    <div className="flex items-center gap-2">
-                      {note.attachment ? (
-                        <Paperclip className="h-3.5 w-3.5" aria-label="Has attachment" />
-                      ) : null}
-                      <MoreVertical className="h-3.5 w-3.5" />
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
+                </h3>
+                {renderNotes(group.notes)}
+              </div>
+            ))
           ) : (
-            <div className="mt-3 divide-y divide-border rounded-xl border border-border bg-card">
-              {visibleNotes.map((note) => (
-                <div key={note.id} className="flex items-center gap-4 px-4 py-3">
-                  <Folder className={cn("h-5 w-5 shrink-0", FOLDER_TONE[note.category]?.icon)} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{note.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {excerptOf(note.body, 90)}
-                    </p>
-                  </div>
-                  {note.attachment && (
-                    <a
-                      href={note.attachment.dataUrl}
-                      download={note.attachment.name}
-                      aria-label={`Download ${note.attachment.name}`}
-                      title={`Download ${note.attachment.name}`}
-                      className="shrink-0 rounded-md p-1 text-primary hover:bg-accent"
-                    >
-                      <Paperclip className="h-4 w-4" />
-                    </a>
-                  )}
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {formatDistanceToNow(note.updatedAt, { addSuffix: true })}
-                  </span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Note actions"
-                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        className="text-destructive"
-                        onClick={() => void handleDelete(note.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        Delete note
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              ))}
-            </div>
+            renderNotes(visibleNotes)
           )}
         </section>
       </main>
@@ -446,8 +722,16 @@ function Dashboard() {
         open={newNoteOpen}
         onOpenChange={setNewNoteOpen}
         mode={mode}
+        folders={folders}
+        defaultFolder={activeFolder}
         onSignedOut={leaveToLogin}
         onSaved={(note) => setNotes((current) => [note, ...current])}
+      />
+      <NewFolderDialog
+        open={newFolderOpen}
+        onOpenChange={setNewFolderOpen}
+        existing={folders}
+        onCreate={handleCreateFolder}
       />
       <EditProfileModal
         open={profileOpen}
