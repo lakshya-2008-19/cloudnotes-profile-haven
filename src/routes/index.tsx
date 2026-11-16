@@ -42,6 +42,7 @@ import {
 } from "@/lib/notes-service";
 import { syncProfileOnLoad } from "@/lib/profile-service";
 import { AppSidebar, type Section } from "@/components/AppSidebar";
+import { DashboardBackground } from "@/components/DashboardBackground";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NewNoteModal } from "@/components/NewNoteModal";
@@ -599,7 +600,7 @@ function Dashboard() {
 
   return (
     <div className="dashboard-night relative isolate flex min-h-screen">
-      <div className="dashboard-bg" aria-hidden="true" />
+      <DashboardBackground />
       <AppSidebar
         profile={profile}
         sectionCounts={sectionCounts}

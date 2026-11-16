@@ -282,53 +282,22 @@
   inset: 0;
   z-index: -10;
   overflow: hidden;
-  background: oklch(0.12 0.03 270);
+  background: oklch(0.12 0.03 270) url("/backgrounds/cyberpunk-city-poster.jpg") center / cover
+    no-repeat;
 }
 
-/* The picture drifts slowly so the page feels alive, like a looping video. */
-.dashboard-bg::before {
-  content: "";
+.dashboard-bg-video {
   position: absolute;
-  inset: -4%;
-  background:
-    linear-gradient(180deg, oklch(0.12 0.04 270 / 0.35), oklch(0.12 0.04 270 / 0.55)),
-    url("/backgrounds/cyber-city.jpg") center / cover no-repeat;
-  animation: dashboard-drift 40s ease-in-out infinite alternate;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-/* Faint diagonal rain streaks falling over the picture. */
+/* Darken the picture a little so text on top stays readable. */
 .dashboard-bg::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    103deg,
-    transparent 0 7px,
-    oklch(0.85 0.05 250 / 0.07) 7px 8px,
-    transparent 8px 19px
-  );
-  background-size: 100% 220px;
-  animation: dashboard-rain 0.9s linear infinite;
-}
-
-@keyframes dashboard-drift {
-  from {
-    transform: scale(1) translate3d(0, 0, 0);
-  }
-  to {
-    transform: scale(1.1) translate3d(-1.5%, -2%, 0);
-  }
-}
-
-@keyframes dashboard-rain {
-  to {
-    background-position: -24px 220px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-bg::before,
-  .dashboard-bg::after {
-    animation: none;
-  }
+  background: linear-gradient(180deg, oklch(0.12 0.04 270 / 0.4), oklch(0.12 0.04 270 / 0.6));
 }
