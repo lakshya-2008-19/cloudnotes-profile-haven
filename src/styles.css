@@ -257,7 +257,19 @@
   --accent-foreground: oklch(0.96 0.02 250);
   --border: oklch(1 0 0 / 0.16);
   --input: oklch(1 0 0 / 0.2);
+  /* The sidebar is built from the fortress palette; flip it to dark glass with light text. */
+  --fortress-parchment: oklch(0.2 0.045 268 / 0.78);
+  --fortress-parchment-deep: oklch(0.15 0.04 272 / 0.88);
+  --fortress-ink: oklch(0.95 0.015 250);
+  --fortress-steel: oklch(0.78 0.08 255);
+  --fortress-mist: oklch(0.85 0.04 250);
   color: var(--foreground);
+}
+
+.dashboard-night .parchment-panel,
+.dashboard-night .parchment-tile {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .dashboard-night [class*="bg-card"] {
