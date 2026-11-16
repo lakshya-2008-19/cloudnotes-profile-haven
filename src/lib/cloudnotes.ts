@@ -64,6 +64,7 @@ const AVATAR_KEY = "userAvatar";
 const PRESET_KEY = "userAvatarPreset";
 const NOTES_KEY = "cloudNotes";
 const FOLDERS_KEY = "cloudNoteFolders";
+const HIDDEN_FOLDERS_KEY = "cloudNoteHiddenFolders";
 
 /* ---------- auth ---------- */
 
@@ -324,6 +325,20 @@ export function getLocalFolders(): string[] {
 
 export function saveLocalFolders(folders: string[]) {
   localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
+}
+
+/** Built-in folders this browser's local/guest user has deleted. */
+export function getLocalHiddenFolders(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(HIDDEN_FOLDERS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalHiddenFolders(folders: string[]) {
+  localStorage.setItem(HIDDEN_FOLDERS_KEY, JSON.stringify(folders));
 }
 
 /** Strip lightweight markdown for card excerpts. */

@@ -3,10 +3,12 @@ import {
   addNote as addLocalNote,
   deleteNote as deleteLocalNote,
   getLocalFolders,
+  getLocalHiddenFolders,
   getNotes as getLocalNotes,
   getSessionToken,
   NOTE_CATEGORIES,
   saveLocalFolders,
+  saveLocalHiddenFolders,
   saveNotes as saveLocalNotes,
   updateNote as updateLocalNote,
   type AuthMode,
@@ -165,13 +167,32 @@ export async function updateNote(
   return fromApi(payload.note);
 }
 
-/** The person's own folders (built-in ones are not included). */
-export async function loadFolders(mode: AuthMode | undefined): Promise<string[]> {
-  if (!usesCloudNotes(mode)) return getLocalFolders();
-  const payload = await request<{ folders: string[] }>("/api/folders");
-  return payload?.folders ?? [];
+export interface FolderState {
+  /** Folders the person created (built-in ones are not included). */
+  folders: string[];
+  /** Built-in folders the person deleted; they stay out of the list until created again. */
+  hidden: string[];
 }
 
+export async function loadFolderState(mode: AuthMode | undefined): Promise<FolderState> {
+  if (!usesCloudNotes(mode)) {
+    return { folders: getLocalFolders(), hidden: getLocalHiddenFolders() };
+  }
+  const payload = await request<Partial<FolderState>>("/api/folders");
+  return { folders: payload?.folders ?? [], hidden: payload?.hidden ?? [] };
+}
+
+/** The person's own folders (built-in ones are not included). */
+export async function loadFolders(mode: AuthMode | undefined): Promise<string[]> {
+  return (await loadFolderState(mode)).folders;
+}
+
+const builtInFolder = (name: string) => NOTE_CATEGORIES.find((folder) => sameFolder(folder, name));
+
+/**
+ * Create a folder. Typing the name of a built-in folder that was deleted brings that folder back
+ * (the returned name is then its built-in spelling).
+ */
 export async function createFolder(mode: AuthMode | undefined, rawName: string): Promise<string> {
   const checked = checkFolderName(rawName);
   if ("error" in checked) throw new NotesApiError(400, checked.error);
@@ -179,7 +200,16 @@ export async function createFolder(mode: AuthMode | undefined, rawName: string):
 
   if (!usesCloudNotes(mode)) {
     const existing = getLocalFolders();
-    if ([...NOTE_CATEGORIES, ...existing].some((folder) => sameFolder(folder, name))) {
+    const hidden = getLocalHiddenFolders();
+    const builtIn = builtInFolder(name);
+    if (builtIn) {
+      if (!hidden.includes(builtIn)) {
+        throw new NotesApiError(409, "You already have a folder with that name.");
+      }
+      saveLocalHiddenFolders(hidden.filter((folder) => folder !== builtIn));
+      return builtIn;
+    }
+    if (existing.some((folder) => sameFolder(folder, name))) {
       throw new NotesApiError(409, "You already have a folder with that name.");
     }
     saveLocalFolders([...existing, name]);
@@ -194,10 +224,13 @@ export async function createFolder(mode: AuthMode | undefined, rawName: string):
 }
 
 /**
- * Delete one of the person's own folders. Its notes (trashed ones too) are kept and moved to
- * General Study. Resolves with how many notes were moved.
+ * Delete a folder (one the person made, or a built-in one except General Study). Its notes
+ * (trashed ones too) are kept and moved to General Study. Resolves with how many notes moved.
  */
 export async function deleteFolder(mode: AuthMode | undefined, name: string): Promise<number> {
+  if (name === FALLBACK_FOLDER) {
+    throw new NotesApiError(400, `${FALLBACK_FOLDER} cannot be deleted.`);
+  }
   if (!usesCloudNotes(mode)) {
     const notes = getLocalNotes();
     const inFolder = notes.filter((note) => note.category === name);
@@ -207,6 +240,11 @@ export async function deleteFolder(mode: AuthMode | undefined, name: string): Pr
       );
     }
     saveLocalFolders(getLocalFolders().filter((folder) => folder !== name));
+    const builtIn = builtInFolder(name);
+    if (builtIn) {
+      const hidden = getLocalHiddenFolders();
+      if (!hidden.includes(builtIn)) saveLocalHiddenFolders([...hidden, builtIn]);
+    }
     return inFolder.length;
   }
   const payload = await request<{ moved: number }>(`/api/folders/${encodeURIComponent(name)}`, {

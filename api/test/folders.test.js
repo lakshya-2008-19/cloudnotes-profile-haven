@@ -57,6 +57,33 @@ describe("folders service", () => {
   });
 });
 
+describe("built-in folders", () => {
+  it("can be deleted (notes go to General Study) and brought back by creating them again", async () => {
+    const supabase = createFakeSupabase();
+    const folders = createFoldersService(supabase);
+    const notes = createNotesService(supabase);
+    const kept = await notes.create("a", note({ category: "Databases" }));
+
+    expect(await folders.remove("a", "databases")).toBe(1);
+    expect(await folders.state("a")).toEqual({ folders: [], hidden: ["Databases"] });
+    expect(await folders.state("b")).toEqual({ folders: [], hidden: [] });
+    expect((await notes.list("a")).find((n) => n.id === kept.id)).toMatchObject({
+      category: "General Study",
+    });
+    expect(await folders.remove("a", "Databases")).toBe(0); // twice is harmless
+
+    expect(await rejects(folders.add("a", { name: "Algorithms" }))).toMatchObject({ status: 409 });
+    expect(await folders.add("a", { name: "databases" })).toBe("Databases");
+    expect(await folders.state("a")).toEqual({ folders: [], hidden: [] });
+  });
+
+  it("never deletes General Study", async () => {
+    const folders = createFoldersService(createFakeSupabase());
+    expect(await rejects(folders.remove("a", "General Study"))).toMatchObject({ status: 400 });
+    expect(await rejects(folders.remove("a", "general study"))).toMatchObject({ status: 400 });
+  });
+});
+
 describe("notes: custom folders, favorites and trash", () => {
   it("accepts a custom folder as the category", async () => {
     const notes = createNotesService(createFakeSupabase());

@@ -7,6 +7,7 @@ import {
   deleteFolder,
   loadFolders,
   loadNotes,
+  loadFolderState,
   removeNote,
   updateNote,
 } from "@/lib/notes-service";
@@ -56,6 +57,22 @@ describe("local notes: favorites, trash and folders", () => {
     await expect(createFolder("guest", "algorithms")).rejects.toThrow(/already have/);
     await expect(createFolder("guest", "")).rejects.toThrow(/name/);
 
+  });
+
+  it("lets a built-in folder be deleted and created again, but never General Study", async () => {
+    const before = getNotes().filter((n) => n.category === "Databases").length;
+    addNote({ title: "Joins", category: "Databases", body: "", tags: [] });
+
+    expect(await deleteFolder("guest", "Databases")).toBe(before + 1);
+    expect((await loadFolderState("guest")).hidden).toEqual(["Databases"]);
+    expect(getNotes().find((n) => n.title === "Joins")?.category).toBe("General Study");
+    expect(getNotes().some((n) => n.category === "Databases")).toBe(false);
+
+    await expect(createFolder("guest", "algorithms")).rejects.toThrow(/already have/);
+    expect(await createFolder("guest", "databases")).toBe("Databases");
+    expect((await loadFolderState("guest")).hidden).toEqual([]);
+
+    await expect(deleteFolder("guest", "General Study")).rejects.toThrow(/cannot be deleted/);
   });
 
   it("deletes a folder but keeps its notes, moving them to General Study", async () => {

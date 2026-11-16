@@ -14,7 +14,7 @@ app.http("folders", {
       const name = await service.add(principal.userId, await readJson(request));
       return { status: 201, jsonBody: { name } };
     }
-    return { status: 200, jsonBody: { folders: await service.list(principal.userId) } };
+    return { status: 200, jsonBody: await service.state(principal.userId) };
   }),
 });
 

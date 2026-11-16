@@ -33,7 +33,7 @@ import {
   createFolder,
   FALLBACK_FOLDER,
   deleteFolder,
-  loadFolders,
+  loadFolderState,
   loadNotes,
   NotesApiError,
   removeNote,
@@ -125,6 +125,7 @@ function Dashboard() {
   });
   const [notes, setNotes] = useState<Note[]>([]);
   const [customFolders, setCustomFolders] = useState<string[]>([]);
+  const [hiddenFolders, setHiddenFolders] = useState<string[]>([]);
   const [mode, setMode] = useState<AuthMode | undefined>();
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
@@ -147,13 +148,14 @@ function Dashboard() {
         const [loadedNotes, loadedFolders] = await Promise.all([
           loadNotes(authMode),
           // Custom folders are a bonus: if they cannot load, the notes still open.
-          loadFolders(authMode).catch((error: unknown) => {
+          loadFolderState(authMode).catch((error: unknown) => {
             if (error instanceof NotesApiError && error.isSignedOut) throw error;
-            return [] as string[];
+            return { folders: [] as string[], hidden: [] as string[] };
           }),
         ]);
         setNotes(loadedNotes);
-        setCustomFolders(loadedFolders);
+        setCustomFolders(loadedFolders.folders);
+        setHiddenFolders(loadedFolders.hidden);
       } catch (error) {
         if (error instanceof NotesApiError && error.isSignedOut) {
           leaveToLogin();
@@ -212,8 +214,13 @@ function Dashboard() {
   const trashedNotes = useMemo(() => notes.filter((n) => n.deletedAt), [notes]);
 
   const folders = useMemo(
-    () => listFolders(NOTE_CATEGORIES, customFolders, notes.map((n) => n.category)),
-    [customFolders, notes],
+    () =>
+      listFolders(
+        NOTE_CATEGORIES.filter((folder) => !hiddenFolders.includes(folder)),
+        customFolders,
+        notes.map((n) => n.category),
+      ),
+    [customFolders, hiddenFolders, notes],
   );
 
   const folderCounts = useMemo(() => {
@@ -372,7 +379,11 @@ function Dashboard() {
   async function handleCreateFolder(name: string) {
     try {
       const created = await createFolder(mode, name);
-      setCustomFolders((current) => [...current, created]);
+      if (NOTE_CATEGORIES.some((folder) => folder === created)) {
+        setHiddenFolders((current) => current.filter((f) => f !== created)); // a deleted built-in is back
+      } else {
+        setCustomFolders((current) => [...current, created]);
+      }
       selectFolder(created);
       toast(`Folder “${created}” created`);
     } catch (error) {
@@ -384,8 +395,8 @@ function Dashboard() {
     }
   }
 
-  // Only folders the person made can be deleted; the four built-in ones always stay.
-  const isRemovable = (folder: string) => customFolders.some((f) => f === folder);
+  // Every folder can be deleted except General Study, where a deleted folder's notes go.
+  const isRemovable = (folder: string) => folder !== FALLBACK_FOLDER;
 
   async function removeFolder(folder: string) {
     const result = await attempt(
@@ -394,6 +405,9 @@ function Dashboard() {
     );
     if (!result.ok) return;
     setCustomFolders((current) => current.filter((f) => f !== folder));
+    if (NOTE_CATEGORIES.some((f) => f === folder)) {
+      setHiddenFolders((current) => (current.includes(folder) ? current : [...current, folder]));
+    }
     if (activeFolder === folder) selectFolder(null);
     if (result.value > 0 && mode) await reloadNotes(mode);
     toast(
