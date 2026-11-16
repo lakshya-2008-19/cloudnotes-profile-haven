@@ -48,7 +48,7 @@ describe("local notes: favorites, trash and folders", () => {
     expect(getNotes().some((n) => n.id === note.id)).toBe(false);
   });
 
-  it("creates, lists and removes custom folders, refusing duplicates and non-empty ones", async () => {
+  it("creates and lists custom folders, refusing duplicates", async () => {
     expect(await createFolder("guest", "  Physics ")).toBe("Physics");
     expect(await loadFolders("guest")).toEqual(["Physics"]);
 
@@ -56,12 +56,22 @@ describe("local notes: favorites, trash and folders", () => {
     await expect(createFolder("guest", "algorithms")).rejects.toThrow(/already have/);
     await expect(createFolder("guest", "")).rejects.toThrow(/name/);
 
-    addNote({ title: "Atoms", category: "Physics", body: "", tags: [] });
-    await expect(deleteFolder("guest", "Physics")).rejects.toThrow(/Move or delete/);
+  });
 
-    const [note] = getNotes().filter((n) => n.category === "Physics");
-    await removeNote("guest", note!.id);
-    await deleteFolder("guest", "Physics");
+  it("deletes a folder but keeps its notes, moving them to General Study", async () => {
+    await createFolder("guest", "Physics");
+    const live = addNote({ title: "Atoms", category: "Physics", body: "", tags: [] });
+    const trashed = addNote({ title: "Old", category: "Physics", body: "", tags: [] });
+    updateNote("guest", trashed.id, { trashed: true });
+    addNote({ title: "Other", category: "Databases", body: "", tags: [] });
+
+    expect(await deleteFolder("guest", "Physics")).toBe(2);
+
     expect(await loadFolders("guest")).toEqual([]);
+    const byId = Object.fromEntries(getNotes().map((n) => [n.id, n.category]));
+    expect(byId[live.id]).toBe("General Study");
+    expect(byId[trashed.id]).toBe("General Study");
+    expect(getNotes().find((n) => n.title === "Other")?.category).toBe("Databases");
+    expect(await deleteFolder("guest", "Physics")).toBe(0);
   });
 });

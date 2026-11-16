@@ -23,7 +23,10 @@ app.http("folderByName", {
   authLevel: "anonymous",
   route: "folders/{name}",
   handler: protectedHandler(async ({ request, principal, supabase }) => {
-    await createFoldersService(supabase).remove(principal.userId, request.params.name);
-    return { status: 204 };
+    const moved = await createFoldersService(supabase).remove(
+      principal.userId,
+      request.params.name,
+    );
+    return { status: 200, jsonBody: { moved } };
   }),
 });

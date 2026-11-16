@@ -2,13 +2,14 @@
 
 /**
  * Per-account custom folders. Built-in folders live in the app; these are the extra ones a
- * person creates. Notes keep a folder by name (their `category`), so removing a folder is only
- * allowed once it has no notes (trashed notes count).
+ * person creates. Notes keep a folder by name (their `category`), so removing a folder moves
+ * any notes still in it (trashed ones too) to General Study instead of deleting them.
  */
 
 const { CATEGORIES, HttpError, normalizeFolderName, TABLE } = require("./notes");
 
 const FOLDERS_TABLE = "cn_folders";
+const FALLBACK_FOLDER = "General Study";
 const MAX_FOLDERS = 50;
 
 function createFoldersService(supabase) {
@@ -46,24 +47,23 @@ function createFoldersService(supabase) {
       return name;
     },
 
+    /** Removes the folder; its notes are kept and moved to General Study. Returns how many moved. */
     async remove(userId, rawName) {
       const name = normalizeFolderName(rawName);
-      const { data, error } = await supabase
+      const { data: moved, error } = await supabase
         .from(TABLE)
-        .select("id")
+        .update({ category: FALLBACK_FOLDER })
         .eq("owner_id", userId)
         .eq("category", name)
-        .limit(1);
+        .select("id");
       if (error) throw error;
-      if (data && data.length > 0) {
-        throw new HttpError(409, "Move or delete the notes in this folder first.");
-      }
       const { error: deleteError } = await supabase
         .from(FOLDERS_TABLE)
         .delete()
         .eq("owner_id", userId)
         .eq("name", name);
       if (deleteError) throw deleteError;
+      return (moved ?? []).length;
     },
   };
 }

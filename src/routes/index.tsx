@@ -31,6 +31,7 @@ import {
 import { folderTone, listFolders, sameFolder } from "@/lib/folders";
 import {
   createFolder,
+  FALLBACK_FOLDER,
   deleteFolder,
   loadFolders,
   loadNotes,
@@ -44,6 +45,16 @@ import { AppSidebar, type Section } from "@/components/AppSidebar";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NewNoteModal } from "@/components/NewNoteModal";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -106,6 +117,7 @@ const EMPTY_MESSAGES: Record<Section, string> = {
 function Dashboard() {
   const navigate = useNavigate();
   const [hydrated, setHydrated] = useState(false);
+  const [folderToDelete, setFolderToDelete] = useState<string | null>(null);
   const [profile, setProfile] = useState<Profile>({
     name: "Guest Wanderer",
     avatar: "",
@@ -372,18 +384,26 @@ function Dashboard() {
     }
   }
 
-  const isRemovable = (folder: string) =>
-    customFolders.some((f) => f === folder) && !notes.some((n) => n.category === folder);
+  // Only folders the person made can be deleted; the four built-in ones always stay.
+  const isRemovable = (folder: string) => customFolders.some((f) => f === folder);
 
   async function removeFolder(folder: string) {
     const result = await attempt(
       () => deleteFolder(mode, folder),
-      "The folder could not be removed.",
+      "The folder could not be deleted.",
     );
     if (!result.ok) return;
     setCustomFolders((current) => current.filter((f) => f !== folder));
     if (activeFolder === folder) selectFolder(null);
+    if (result.value > 0 && mode) await reloadNotes(mode);
+    toast(
+      result.value > 0
+        ? `Folder “${folder}” deleted. ${result.value} ${result.value === 1 ? "note" : "notes"} moved to ${FALLBACK_FOLDER}.`
+        : `Folder “${folder}” deleted`,
+    );
   }
+
+  const notesInFolder = (folder: string) => notes.filter((n) => n.category === folder).length;
 
   if (!hydrated) {
     return <div className="min-h-screen bg-background" />;
@@ -576,11 +596,40 @@ function Dashboard() {
         onSelectSection={selectSection}
         onSelectFolder={selectFolder}
         onNewFolder={() => setNewFolderOpen(true)}
-        onRemoveFolder={(folder) => void removeFolder(folder)}
+        onRemoveFolder={setFolderToDelete}
         onOpenProfile={() => setProfileOpen(true)}
         mode={mode}
         onSignOut={() => signOut(mode)}
       />
+
+      <AlertDialog
+        open={folderToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setFolderToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete folder “{folderToDelete}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {folderToDelete && notesInFolder(folderToDelete) > 0
+                ? `Its ${notesInFolder(folderToDelete)} ${notesInFolder(folderToDelete) === 1 ? "note is" : "notes are"} not deleted. ${notesInFolder(folderToDelete) === 1 ? "It moves" : "They move"} to ${FALLBACK_FOLDER}.`
+                : "The folder is empty, so no notes are affected."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (folderToDelete) void removeFolder(folderToDelete);
+                setFolderToDelete(null);
+              }}
+            >
+              Delete folder
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <main className="min-w-0 flex-1 px-8 py-6">
         {/* Header */}

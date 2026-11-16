@@ -7,6 +7,7 @@ import {
   getSessionToken,
   NOTE_CATEGORIES,
   saveLocalFolders,
+  saveNotes as saveLocalNotes,
   updateNote as updateLocalNote,
   type AuthMode,
   type Note,
@@ -19,6 +20,9 @@ import {
  *   Supabase on the user's behalf. The browser never sees a Supabase key.
  * - "local" and "guest" sessions keep notes in localStorage, exactly as before.
  */
+
+/** Where notes go when the folder they were in is deleted. */
+export const FALLBACK_FOLDER = "General Study";
 
 export type NewNoteInput = Pick<Note, "title" | "category" | "body" | "tags" | "attachment">;
 
@@ -189,13 +193,24 @@ export async function createFolder(mode: AuthMode | undefined, rawName: string):
   return payload?.name ?? name;
 }
 
-export async function deleteFolder(mode: AuthMode | undefined, name: string): Promise<void> {
+/**
+ * Delete one of the person's own folders. Its notes (trashed ones too) are kept and moved to
+ * General Study. Resolves with how many notes were moved.
+ */
+export async function deleteFolder(mode: AuthMode | undefined, name: string): Promise<number> {
   if (!usesCloudNotes(mode)) {
-    if (getLocalNotes().some((note) => note.category === name)) {
-      throw new NotesApiError(409, "Move or delete the notes in this folder first.");
+    const notes = getLocalNotes();
+    const inFolder = notes.filter((note) => note.category === name);
+    if (inFolder.length > 0) {
+      saveLocalNotes(
+        notes.map((note) => (note.category === name ? { ...note, category: FALLBACK_FOLDER } : note)),
+      );
     }
     saveLocalFolders(getLocalFolders().filter((folder) => folder !== name));
-    return;
+    return inFolder.length;
   }
-  await request(`/api/folders/${encodeURIComponent(name)}`, { method: "DELETE" });
+  const payload = await request<{ moved: number }>(`/api/folders/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+  return payload?.moved ?? 0;
 }

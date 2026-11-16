@@ -184,11 +184,16 @@ describe("HTTP functions", () => {
     expect((await call("folders", makeRequest({ user: "user-c" }))).jsonBody.folders).toEqual([
       "Physics",
     ]);
-    const blocked = await call(
+    const deleted = await call(
       "folderByName",
       makeRequest({ method: "DELETE", user: "user-c", params: { name: "Physics" } }),
     );
-    expect(blocked.status).toBe(409);
+    expect(deleted.status).toBe(200);
+    expect(deleted.jsonBody).toEqual({ moved: 1 }); // the trashed "Quantum" note is kept
+    expect((await call("folders", makeRequest({ user: "user-c" }))).jsonBody.folders).toEqual([]);
+    const kept = (await call("notes", makeRequest({ user: "user-c" }))).jsonBody.notes;
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ title: "Quantum", category: "General Study" });
     expect((await call("folders", makeRequest({ user: null }))).status).toBe(401);
   });
 

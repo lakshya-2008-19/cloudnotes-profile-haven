@@ -153,7 +153,7 @@ describe("notes service", () => {
 
   it("rejects attachments with the wrong type, size or contents", async () => {
     const service = createNotesService(createFakeSupabase());
-    const tooBig = Buffer.concat([Buffer.from("%PDF"), Buffer.alloc(2 * 1024 * 1024)]);
+    const tooBig = Buffer.concat([Buffer.from("%PDF"), Buffer.alloc(10 * 1024 * 1024)]);
 
     const attempts = [
       [{ name: "run.exe", size: 1, dataUrl: dataUrl(pdfBytes()) }, 400],

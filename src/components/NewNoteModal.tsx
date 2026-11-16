@@ -3,7 +3,7 @@ import { Bold, Code, FileText, Italic, Link2, Paperclip, X } from "lucide-react"
 import { type AuthMode, type Note } from "@/lib/cloudnotes";
 import { createNote, NotesApiError, usesCloudNotes } from "@/lib/notes-service";
 import {
-  MAX_NOTE_ATTACHMENT_SIZE,
+  maxAttachmentSize,
   validateNoteAttachmentFile,
   type NoteAttachment,
 } from "@/lib/note-attachments";
@@ -68,7 +68,7 @@ export function NewNoteModal({
 
   function handleAttachment(file: File | undefined) {
     if (!file) return;
-    const validationError = validateNoteAttachmentFile(file);
+    const validationError = validateNoteAttachmentFile(file, maxAttachmentSize(usesCloudNotes(mode)));
     if (validationError) {
       setError(validationError);
       return;
@@ -258,7 +258,7 @@ export function NewNoteModal({
               </Button>
             )}
             <p className="text-xs text-muted-foreground">
-              PDF, DOC, or DOCX · up to {MAX_NOTE_ATTACHMENT_SIZE / (1024 * 1024)} MB ·{" "}
+              PDF, DOC, or DOCX · up to {maxAttachmentSize(usesCloudNotes(mode)) / (1024 * 1024)} MB ·{" "}
               {usesCloudNotes(mode) ? "stored in your account" : "stored on this device"}
             </p>
           </div>

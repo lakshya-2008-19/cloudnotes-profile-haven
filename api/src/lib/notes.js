@@ -18,7 +18,7 @@ const LIST_LIMIT = 500;
 
 // Keep these rules in sync with src/lib/note-attachments.ts (the SWA API deploys on its own,
 // so it cannot import from the app source).
-const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx"];
 const CATEGORIES = ["Azure Services", "Algorithms", "Databases", "General Study"];
 const MAX_FOLDER_NAME = 30;
@@ -90,7 +90,7 @@ function parseAttachment(raw) {
   const bytes = Buffer.from(match[1], "base64");
   if (bytes.length === 0) throw new HttpError(400, "Attachment is empty.");
   if (bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new HttpError(413, "This file is too large. Choose a document under 2 MB.");
+    throw new HttpError(413, "This file is too large. Choose a document under 10 MB.");
   }
   if (!hasExpectedSignature(bytes, extension)) {
     throw new HttpError(400, "The file contents do not match its type.");

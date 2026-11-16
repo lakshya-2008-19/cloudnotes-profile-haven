@@ -35,7 +35,7 @@ interface AppSidebarProps {
   /** Every folder to list, built-in first. */
   folders: string[];
   folderCounts: Record<string, number>;
-  /** True for a folder the person made and that has no notes (live or trashed). */
+  /** True for a folder the person made (the built-in ones cannot be deleted). */
   isRemovable: (folder: string) => boolean;
   section: Section;
   activeFolder: string | null;
@@ -135,8 +135,8 @@ export function AppSidebar({
                 <button
                   type="button"
                   onClick={() => onRemoveFolder(folder)}
-                  aria-label={`Remove folder ${folder}`}
-                  title="Remove empty folder"
+                  aria-label={`Delete folder ${folder}`}
+                  title="Delete folder"
                   className="absolute right-2 top-1/2 hidden -translate-y-1/2 rounded p-1 text-fortress-ink/60 hover:bg-fortress-ink/10 hover:text-fortress-ink focus-visible:block group-hover:block"
                 >
                   <X className="h-3.5 w-3.5" />

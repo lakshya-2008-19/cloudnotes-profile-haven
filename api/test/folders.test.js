@@ -32,22 +32,28 @@ describe("folders service", () => {
     expect(await rejects(service.add("a", { name: "" }))).toMatchObject({ status: 400 });
   });
 
-  it("only removes a folder that has no notes, and only the caller's", async () => {
+  it("deletes a folder, keeps its notes (trashed too) in General Study, and only for the caller", async () => {
     const supabase = createFakeSupabase();
     const folders = createFoldersService(supabase);
     const notes = createNotesService(supabase);
     await folders.add("a", { name: "Physics" });
-    await notes.create("a", note({ category: "Physics" }));
+    await folders.add("b", { name: "Physics" });
+    const first = await notes.create("a", note({ title: "Live", category: "Physics" }));
+    const second = await notes.create("a", note({ title: "Gone", category: "Physics" }));
+    await notes.update("a", second.id, { trashed: true });
+    await notes.create("b", note({ title: "Theirs", category: "Physics" }));
+    await notes.create("a", note({ title: "Elsewhere", category: "Databases" }));
 
-    expect(await rejects(folders.remove("a", "Physics"))).toMatchObject({ status: 409 });
+    expect(await folders.remove("a", "Physics")).toBe(2);
 
-    await folders.remove("b", "Physics"); // someone else's call changes nothing
-    expect(await folders.list("a")).toEqual(["Physics"]);
-
-    const [{ id }] = await notes.list("a");
-    await notes.remove("a", id);
-    await folders.remove("a", "Physics");
     expect(await folders.list("a")).toEqual([]);
+    expect(await folders.list("b")).toEqual(["Physics"]);
+    const mine = await notes.list("a");
+    expect(mine.find((n) => n.id === first.id)).toMatchObject({ category: "General Study" });
+    expect(mine.find((n) => n.id === second.id)).toMatchObject({ category: "General Study" });
+    expect(mine.find((n) => n.title === "Elsewhere")).toMatchObject({ category: "Databases" });
+    expect((await notes.list("b"))[0]).toMatchObject({ category: "Physics" });
+    expect(await folders.remove("a", "Physics")).toBe(0); // deleting twice is harmless
   });
 });
 
