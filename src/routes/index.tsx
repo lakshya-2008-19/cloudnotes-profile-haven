@@ -420,7 +420,7 @@ function Dashboard() {
   const notesInFolder = (folder: string) => notes.filter((n) => n.category === folder).length;
 
   if (!hydrated) {
-    return <div className="min-h-screen bg-background" />;
+    return <div className="dashboard-night min-h-screen" />;
   }
 
   const title = activeFolder ?? SECTION_TITLES[section];
@@ -598,7 +598,8 @@ function Dashboard() {
   }
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="dashboard-night relative isolate flex min-h-screen">
+      <div className="dashboard-bg" aria-hidden="true" />
       <AppSidebar
         profile={profile}
         sectionCounts={sectionCounts}

@@ -237,3 +237,86 @@
 .fortress-btn-ghost:hover {
   background: color-mix(in oklab, var(--fortress-ink) 10%, transparent);
 }
+
+/* ---------- Dashboard night theme (cyberpunk city background) ---------- */
+
+/*
+ * Scoped dark tokens: everything inside `.dashboard-night` (cards, inputs, text) turns into
+ * dark glass over the background picture. Dialogs render in a portal outside this scope, so
+ * they keep the regular light theme and stay easy to read.
+ */
+.dashboard-night {
+  --foreground: oklch(0.96 0.01 250);
+  --card: oklch(0.2 0.04 268 / 0.72);
+  --card-foreground: oklch(0.96 0.01 250);
+  --muted: oklch(0.3 0.045 268 / 0.6);
+  --muted-foreground: oklch(0.8 0.03 255);
+  --secondary: oklch(0.3 0.05 268 / 0.6);
+  --secondary-foreground: oklch(0.94 0.02 250);
+  --accent: oklch(0.32 0.06 280 / 0.6);
+  --accent-foreground: oklch(0.96 0.02 250);
+  --border: oklch(1 0 0 / 0.16);
+  --input: oklch(1 0 0 / 0.2);
+  color: var(--foreground);
+}
+
+.dashboard-night [class*="bg-card"] {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.dashboard-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  background: oklch(0.12 0.03 270);
+}
+
+/* The picture drifts slowly so the page feels alive, like a looping video. */
+.dashboard-bg::before {
+  content: "";
+  position: absolute;
+  inset: -4%;
+  background:
+    linear-gradient(180deg, oklch(0.12 0.04 270 / 0.35), oklch(0.12 0.04 270 / 0.55)),
+    url("/backgrounds/cyber-city.jpg") center / cover no-repeat;
+  animation: dashboard-drift 40s ease-in-out infinite alternate;
+}
+
+/* Faint diagonal rain streaks falling over the picture. */
+.dashboard-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    103deg,
+    transparent 0 7px,
+    oklch(0.85 0.05 250 / 0.07) 7px 8px,
+    transparent 8px 19px
+  );
+  background-size: 100% 220px;
+  animation: dashboard-rain 0.9s linear infinite;
+}
+
+@keyframes dashboard-drift {
+  from {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.1) translate3d(-1.5%, -2%, 0);
+  }
+}
+
+@keyframes dashboard-rain {
+  to {
+    background-position: -24px 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-bg::before,
+  .dashboard-bg::after {
+    animation: none;
+  }
+}
