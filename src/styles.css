@@ -395,3 +395,73 @@
     )
     0 10px / 12px 32px repeat-y;
 }
+
+/* ---------- Login page (notebook cover page) ---------- */
+
+.login-paper {
+  --paper: oklch(0.985 0.014 95);
+  --ruling: oklch(0.72 0.09 240 / 0.3);
+  --foreground: oklch(0.28 0.05 265);
+  --muted: oklch(0.95 0.025 95);
+  --muted-foreground: oklch(0.48 0.04 265);
+  --border: oklch(0.87 0.035 85);
+  --font-hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+  color: var(--foreground);
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 31px,
+    var(--ruling) 31px 32px
+  );
+}
+
+.login-hand {
+  font-family: var(--font-hand);
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+/* The sheet itself: white paper lifted off the ruled desk. */
+.login-page {
+  background: oklch(0.999 0.006 95);
+  box-shadow:
+    0 1px 0 oklch(0.82 0.04 85),
+    0 24px 48px -24px oklch(0.35 0.06 265 / 0.4);
+  background-image:
+    linear-gradient(90deg, transparent 0 46px, oklch(0.65 0.2 25 / 0.4) 46px 48px, transparent 48px);
+}
+
+.login-spiral {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 10px;
+  width: 16px;
+  background: radial-gradient(
+      circle,
+      var(--paper) 0 4.5px,
+      oklch(0.45 0.05 265) 5px 6px,
+      transparent 6.5px
+    )
+    0 0 / 16px 32px repeat-y;
+}
+
+.login-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 2px solid oklch(0.8 0.05 240);
+  background: transparent;
+  padding: 0.55rem 0.25rem;
+  font-size: 0.95rem;
+  color: var(--foreground);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.login-input::placeholder {
+  color: oklch(0.65 0.03 265);
+}
+
+.login-input:focus {
+  border-bottom-color: oklch(0.55 0.2 262);
+}

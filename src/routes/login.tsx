@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Cloud, Eye, EyeOff, ShieldCheck, Swords, UserRound } from "lucide-react";
-import fortressBg from "@/assets/fortress-bg.jpg";
+import { BookOpen, Eye, EyeOff, UserRound } from "lucide-react";
 import { loginAccount, registerAccount } from "@/lib/account-service";
 import {
   applyAccountSession,
@@ -15,16 +14,16 @@ import {
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "CloudNotes — Enter the Citadel" },
+      { title: "CloudNotes — Sign in" },
       {
         name: "description",
         content:
           "Register or sign in to CloudNotes with a unique ID and password, or continue as a guest.",
       },
-      { property: "og:title", content: "CloudNotes — Enter the Citadel" },
+      { property: "og:title", content: "CloudNotes — Sign in" },
       {
         property: "og:description",
-        content: "Gain entry to your citadel of knowledge. Sign in or continue as a guest.",
+        content: "Your study notes, saved to your account and ready on every device.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -34,7 +33,7 @@ export const Route = createFileRoute("/login")({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
     ],
   }),
@@ -110,39 +109,25 @@ function LoginPage() {
   }
 
   return (
-    <div
-      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-fortress-night px-4 py-10"
-      style={{
-        backgroundImage: `linear-gradient(oklch(0.19 0.045 265 / 55%), oklch(0.15 0.04 265 / 80%)), url(${fortressBg})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }}
-    >
-      {/* torch glow accents */}
-      <div className="pointer-events-none absolute left-[12%] top-[45%] h-40 w-40 rounded-full bg-orange-400/20 blur-3xl torch-glow" />
-      <div className="pointer-events-none absolute right-[12%] top-[45%] h-40 w-40 rounded-full bg-orange-400/20 blur-3xl torch-glow" />
+    <div className="login-paper relative flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="login-page card-rise relative w-full max-w-md rounded-2xl py-9 pl-14 pr-8">
+        {/* Spiral binding + red margin line, like the first page of a notebook */}
+        <span className="login-spiral" aria-hidden="true" />
 
-      <div className="parchment-card card-rise relative w-full max-w-md rounded-2xl px-8 pb-8 pt-10 fortress-scroll">
-        {/* Crest */}
-        <div className="relative mx-auto -mt-20 mb-2 flex h-24 w-24 items-center justify-center">
-          <Swords className="absolute -left-3 h-16 w-16 -rotate-[20deg] text-fortress-steel" strokeWidth={1.5} />
-          <Swords className="absolute -right-3 h-16 w-16 rotate-[20deg] -scale-x-100 text-fortress-steel" strokeWidth={1.5} />
-          <span className="relative flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-fortress-gold bg-fortress-night shadow-lg">
-            <Cloud className="h-8 w-8 text-fortress-mist" />
+        <div className="flex items-center justify-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-md">
+            <BookOpen className="h-6 w-6" />
           </span>
+          <h1 className="login-hand text-5xl font-bold text-[var(--foreground)]">CloudNotes</h1>
         </div>
-
-        <h1 className="text-center font-display text-3xl font-bold tracking-wide text-fortress-ink">
-          CloudNotes
-        </h1>
-        <p className="mt-1 text-center font-display text-sm italic text-fortress-ink/80">
-          Gain entry to your citadel of knowledge
+        <p className="mt-1 text-center text-sm font-medium text-[var(--muted-foreground)]">
+          Your study notes, saved to your account.
         </p>
 
-        <div className="mt-6 grid grid-cols-2 gap-1 rounded-lg border border-fortress-ink/25 bg-fortress-ink/5 p-1">
+        <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-[var(--muted)] p-1">
           {(
             [
-              ["signin", "Sign In"],
+              ["signin", "Sign in"],
               ["register", "Register"],
             ] as const
           ).map(([id, label]) => (
@@ -151,10 +136,10 @@ function LoginPage() {
               type="button"
               onClick={() => switchTab(id)}
               aria-pressed={tab === id}
-              className={`rounded-md px-3 py-2 font-display text-sm font-bold uppercase tracking-wider transition-colors ${
+              className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${
                 tab === id
-                  ? "bg-fortress-steel text-white shadow"
-                  : "text-fortress-ink/80 hover:bg-fortress-ink/10"
+                  ? "bg-white text-blue-700 shadow"
+                  : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               }`}
             >
               {label}
@@ -170,10 +155,9 @@ function LoginPage() {
           }}
         >
           <div>
-            <label htmlFor="login-id" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+            <label htmlFor="login-id" className="mb-1 block text-sm font-bold text-[var(--foreground)]">
               {registering ? "Choose a Unique ID or Email" : "Unique ID or Email"}
             </label>
-            <div className="blade-rule mb-1.5" />
             <input
               id="login-id"
               autoComplete="username"
@@ -185,20 +169,19 @@ function LoginPage() {
                 setError("");
               }}
               placeholder="e.g. sir_lancelot or you@mail.com"
-              className="fortress-input w-full rounded-md px-3 py-2.5 text-sm"
+              className="login-input"
             />
             {registering && (
-              <p className="mt-1 text-xs text-fortress-ink/70">
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
                 3 to 60 characters: letters, numbers and . _ - @ + only. No one else can share it.
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+            <label htmlFor="password" className="mb-1 block text-sm font-bold text-[var(--foreground)]">
               Password
             </label>
-            <div className="blade-rule mb-1.5" />
             <div className="relative">
               <input
                 id="password"
@@ -210,12 +193,12 @@ function LoginPage() {
                   setError("");
                 }}
                 placeholder={registering ? "At least 8 characters" : "Your password"}
-                className="fortress-input w-full rounded-md px-3 py-2.5 pr-10 text-sm"
+                className="login-input pr-10"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fortress-ink/70 transition-colors hover:text-fortress-ink"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -225,11 +208,10 @@ function LoginPage() {
 
           {registering && (
             <div>
-              <label htmlFor="confirm-password" className="mb-1.5 block font-display text-sm font-semibold text-fortress-ink">
+              <label htmlFor="confirm-password" className="mb-1 block text-sm font-bold text-[var(--foreground)]">
                 Confirm Password
               </label>
-              <div className="blade-rule mb-1.5" />
-              <input
+                <input
                 id="confirm-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
@@ -239,7 +221,7 @@ function LoginPage() {
                   setError("");
                 }}
                 placeholder="Type it once more"
-                className="fortress-input w-full rounded-md px-3 py-2.5 text-sm"
+                className="login-input"
               />
             </div>
           )}
@@ -247,7 +229,7 @@ function LoginPage() {
           {error && (
             <p
               role="alert"
-              className="rounded-md border border-fortress-ink/30 bg-fortress-ink/10 px-3 py-2 text-center text-sm text-fortress-ink"
+              className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-center text-sm font-medium text-red-700"
             >
               {error}
             </p>
@@ -256,29 +238,32 @@ function LoginPage() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex w-full items-center justify-center gap-2 rounded-lg border-2 border-fortress-gold bg-gradient-to-b from-fortress-steel to-oklch(0.35 0.08 258) px-4 py-3 font-display text-base font-bold uppercase tracking-widest text-white shadow-lg transition-transform hover:scale-[1.015] active:scale-[0.99] disabled:opacity-70 disabled:hover:scale-100"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-base font-bold text-white shadow-md transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-70"
           >
-            <ShieldCheck className="h-5 w-5 text-fortress-gold transition-transform group-hover:scale-110" />
-            {busy ? "One moment…" : registering ? "Create My Account" : "Enter the Fortress"}
+            <BookOpen className="h-5 w-5" />
+            {busy ? "One moment…" : registering ? "Create my account" : "Open my notes"}
           </button>
         </form>
 
         <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-fortress-ink/25" />
-          <span className="font-display text-xs font-bold uppercase tracking-widest text-fortress-ink/70">
+          <span className="h-px flex-1 bg-[var(--border)]" />
+          <span className="text-xs font-bold uppercase tracking-widest text-[var(--muted-foreground)]">
             or
           </span>
-          <span className="h-px flex-1 bg-fortress-ink/25" />
+          <span className="h-px flex-1 bg-[var(--border)]" />
         </div>
 
         <button
           type="button"
           onClick={continueAsGuest}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm font-semibold text-fortress-ink/80 transition-colors hover:bg-fortress-ink/10 hover:text-fortress-ink"
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-white px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--muted)]"
         >
           <UserRound className="h-4 w-4" />
-          Continue as Guest
+          Continue as guest
         </button>
+        <p className="mt-2 text-center text-xs text-[var(--muted-foreground)]">
+          Guest notes stay on this device only.
+        </p>
       </div>
     </div>
   );
