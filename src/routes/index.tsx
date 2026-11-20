@@ -42,7 +42,6 @@ import {
 } from "@/lib/notes-service";
 import { syncProfileOnLoad } from "@/lib/profile-service";
 import { AppSidebar, type Section } from "@/components/AppSidebar";
-import { DashboardBackground } from "@/components/DashboardBackground";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NewNoteModal } from "@/components/NewNoteModal";
@@ -89,7 +88,7 @@ export const Route = createFileRoute("/")({
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
       },
     ],
   }),
@@ -421,7 +420,7 @@ function Dashboard() {
   const notesInFolder = (folder: string) => notes.filter((n) => n.category === folder).length;
 
   if (!hydrated) {
-    return <div className="dashboard-night min-h-screen" />;
+    return <div className="dashboard-notebook min-h-screen" />;
   }
 
   const title = activeFolder ?? SECTION_TITLES[section];
@@ -497,7 +496,7 @@ function Dashboard() {
       <article
         key={note.id}
         className={cn(
-          "relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
+          "note-card relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
           note.deletedAt && "opacity-80",
         )}
       >
@@ -599,8 +598,8 @@ function Dashboard() {
   }
 
   return (
-    <div className="dashboard-night relative isolate flex min-h-screen">
-      <DashboardBackground />
+    <div className="dashboard-notebook relative isolate flex min-h-screen">
+      <div className="notebook-bg" aria-hidden="true" />
       <AppSidebar
         profile={profile}
         sectionCounts={sectionCounts}

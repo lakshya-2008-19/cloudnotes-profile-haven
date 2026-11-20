@@ -238,66 +238,160 @@
   background: color-mix(in oklab, var(--fortress-ink) 10%, transparent);
 }
 
-/* ---------- Dashboard night theme (cyberpunk city background) ---------- */
+/* ---------- Dashboard notebook theme (student look) ---------- */
 
 /*
- * Scoped dark tokens: everything inside `.dashboard-night` (cards, inputs, text) turns into
- * dark glass over the background picture. Dialogs render in a portal outside this scope, so
- * they keep the regular light theme and stay easy to read.
+ * Everything inside `.dashboard-notebook` looks like a school notebook: ruled paper, ink-navy
+ * text, a butter-yellow legal-pad sidebar, handwritten headings and taped-on note cards.
+ * Dialogs render in a portal outside this scope and keep the regular light theme.
  */
-.dashboard-night {
-  --foreground: oklch(0.96 0.01 250);
-  --card: oklch(0.2 0.04 268 / 0.72);
-  --card-foreground: oklch(0.96 0.01 250);
-  --muted: oklch(0.3 0.045 268 / 0.6);
-  --muted-foreground: oklch(0.8 0.03 255);
-  --secondary: oklch(0.3 0.05 268 / 0.6);
-  --secondary-foreground: oklch(0.94 0.02 250);
-  --accent: oklch(0.32 0.06 280 / 0.6);
-  --accent-foreground: oklch(0.96 0.02 250);
-  --border: oklch(1 0 0 / 0.16);
-  --input: oklch(1 0 0 / 0.2);
-  /* The sidebar is built from the fortress palette; flip it to dark glass with light text. */
-  --fortress-parchment: oklch(0.2 0.045 268 / 0.78);
-  --fortress-parchment-deep: oklch(0.15 0.04 272 / 0.88);
-  --fortress-ink: oklch(0.95 0.015 250);
-  --fortress-steel: oklch(0.78 0.08 255);
-  --fortress-mist: oklch(0.85 0.04 250);
+.dashboard-notebook {
+  --paper: oklch(0.985 0.014 95);
+  --ruling: oklch(0.72 0.09 240 / 0.3);
+  --margin-red: oklch(0.65 0.2 25 / 0.4);
+  --foreground: oklch(0.28 0.05 265);
+  --card: oklch(0.999 0.006 95);
+  --card-foreground: oklch(0.28 0.05 265);
+  --muted: oklch(0.95 0.025 95);
+  --muted-foreground: oklch(0.48 0.04 265);
+  --border: oklch(0.87 0.035 85);
+  --input: oklch(0.87 0.035 85);
+  /* The sidebar is built from the fortress palette; make it a yellow legal pad with navy ink. */
+  --fortress-parchment: oklch(0.975 0.055 98);
+  --fortress-parchment-deep: oklch(0.94 0.075 92);
+  --fortress-ink: oklch(0.3 0.06 265);
+  --fortress-steel: oklch(0.5 0.17 262);
+  --fortress-mist: oklch(0.45 0.05 265);
+  --font-hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
   color: var(--foreground);
 }
 
-.dashboard-night .parchment-panel,
-.dashboard-night .parchment-tile {
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
-
-.dashboard-night [class*="bg-card"] {
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-
-.dashboard-bg {
+/* Ruled paper with a red margin line just right of the sidebar. */
+.notebook-bg {
   position: fixed;
   inset: 0;
   z-index: -10;
-  overflow: hidden;
-  background: oklch(0.12 0.03 270) url("/backgrounds/cyberpunk-city-poster.jpg") center / cover
-    no-repeat;
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 31px,
+    var(--ruling) 31px 32px
+  );
 }
 
-.dashboard-bg-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Darken the picture a little so text on top stays readable. */
-.dashboard-bg::after {
+.notebook-bg::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, oklch(0.12 0.04 270 / 0.3), oklch(0.12 0.04 270 / 0.5));
+  top: 0;
+  bottom: 0;
+  left: calc(18rem + 26px);
+  width: 2px;
+  background: var(--margin-red);
+}
+
+@media (max-width: 767px) {
+  .notebook-bg::after {
+    display: none;
+  }
+}
+
+/* Handwritten headings. */
+.dashboard-notebook main h1,
+.dashboard-notebook main h2 {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.05;
+}
+
+.dashboard-notebook main h1 {
+  font-size: 3.1rem;
+}
+
+.dashboard-notebook main h2 {
+  font-size: 2rem;
+}
+
+/* A hand-drawn highlighter stroke under section headings. */
+.dashboard-notebook main h2 {
+  display: inline-block;
+  background: linear-gradient(transparent 62%, oklch(0.9 0.14 98 / 0.75) 62% 90%, transparent 90%);
+  padding: 0 0.2em;
+  margin-left: -0.2em;
+}
+
+.dashboard-notebook [class*="bg-card"] {
+  box-shadow:
+    0 1px 0 oklch(0.82 0.04 85),
+    0 8px 16px -10px oklch(0.35 0.06 265 / 0.35);
+}
+
+/* Note cards: pinned with a strip of washi tape, each tilted a touch like real index cards. */
+.dashboard-notebook .note-card {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.dashboard-notebook .note-card::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 72px;
+  height: 18px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: oklch(0.88 0.1 98 / 0.8);
+  box-shadow: 0 1px 2px oklch(0.3 0.05 265 / 0.18);
+  clip-path: polygon(0 8%, 4% 0, 8% 10%, 12% 0, 88% 0, 92% 10%, 96% 0, 100% 8%, 100% 92%, 96% 100%, 92% 90%, 88% 100%, 12% 100%, 8% 90%, 4% 100%, 0 92%);
+  pointer-events: none;
+}
+
+.dashboard-notebook .note-card:nth-child(3n + 1) {
+  transform: rotate(-0.7deg);
+}
+
+.dashboard-notebook .note-card:nth-child(3n + 2) {
+  transform: rotate(0.5deg);
+}
+
+.dashboard-notebook .note-card:nth-child(3n + 2)::before {
+  background: oklch(0.86 0.09 200 / 0.75);
+}
+
+.dashboard-notebook .note-card:nth-child(3n) {
+  transform: rotate(-0.3deg);
+}
+
+.dashboard-notebook .note-card:nth-child(3n)::before {
+  background: oklch(0.87 0.1 350 / 0.7);
+}
+
+.dashboard-notebook .note-card:hover {
+  transform: rotate(0deg) translateY(-3px);
+}
+
+/* Legal-pad sidebar with spiral binding holes down its right edge. */
+.dashboard-notebook .parchment-panel {
+  position: relative;
+  box-shadow:
+    inset 0 0 0 1px oklch(0.8 0.08 90 / 0.7),
+    6px 0 18px -10px oklch(0.35 0.06 265 / 0.35);
+}
+
+.dashboard-notebook .parchment-panel::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  pointer-events: none;
+  background: radial-gradient(
+      circle,
+      var(--paper) 0 3.5px,
+      oklch(0.45 0.05 265) 4px 5px,
+      transparent 5.5px
+    )
+    0 10px / 12px 32px repeat-y;
 }
