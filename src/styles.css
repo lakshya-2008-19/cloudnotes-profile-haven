@@ -465,3 +465,178 @@
 .login-input:focus {
   border-bottom-color: oklch(0.55 0.2 262);
 }
+
+/* ---------- Notebook opening animation ---------- */
+
+.nb-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  perspective: 2200px;
+  perspective-origin: 0% 50%;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.nb-cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+}
+
+.nb-stage[data-phase="opening"] .nb-cover {
+  animation: nb-open 1.5s cubic-bezier(0.6, 0, 0.2, 1) forwards;
+}
+
+.nb-stage[data-phase="opening"] {
+  animation: nb-fade 0.25s ease 1.4s forwards;
+}
+
+@keyframes nb-open {
+  to {
+    transform: rotateY(-178deg);
+  }
+}
+
+@keyframes nb-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.nb-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Navy leatherette cover with a hint of grain. */
+.nb-front {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 20% 15%, oklch(0.4 0.1 262 / 0.5), transparent 55%),
+    repeating-radial-gradient(circle at 30% 40%, oklch(1 0 0 / 0.025) 0 1px, transparent 1px 3px),
+    linear-gradient(135deg, oklch(0.32 0.1 262), oklch(0.2 0.07 266));
+  box-shadow: inset -14px 0 30px -12px oklch(0 0 0 / 0.5);
+}
+
+/* Spiral rings along the binding edge. */
+.nb-rings {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 56px;
+  background:
+    radial-gradient(circle, oklch(0.88 0.02 250) 0 5px, oklch(0.55 0.03 255) 6px, transparent 8px)
+      50% 14px / 56px 34px repeat-y,
+    linear-gradient(90deg, oklch(0.14 0.05 266), oklch(0.24 0.08 264));
+}
+
+.nb-label {
+  width: min(420px, 78vw);
+  padding: 22px 28px 24px;
+  border-radius: 6px;
+  background: oklch(0.99 0.012 95);
+  box-shadow:
+    0 2px 0 oklch(0.8 0.03 85),
+    0 18px 30px -14px oklch(0 0 0 / 0.6);
+  transform: rotate(-1.5deg);
+  color: oklch(0.28 0.05 265);
+  text-align: center;
+}
+
+.nb-hand {
+  font-family: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+  font-weight: 700;
+}
+
+.nb-title {
+  font-size: clamp(2.8rem, 9vw, 4.4rem);
+  line-height: 1;
+}
+
+.nb-subject {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: oklch(0.5 0.17 262);
+}
+
+.nb-owner {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: oklch(0.45 0.04 265);
+  border-bottom: 2px solid oklch(0.75 0.06 240);
+}
+
+.nb-owner-name {
+  flex: 1;
+  font-size: 1.7rem;
+  line-height: 1.1;
+  color: oklch(0.28 0.05 265);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Elastic closure band. */
+.nb-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 9%;
+  width: 14px;
+  background: linear-gradient(90deg, oklch(0.1 0.02 265), oklch(0.2 0.03 265), oklch(0.1 0.02 265));
+  box-shadow: 0 0 8px oklch(0 0 0 / 0.4);
+}
+
+/* Inside of the cover: ruled paper with a red margin. */
+.nb-back {
+  transform: rotateY(180deg);
+  background-color: oklch(0.985 0.014 95);
+  background-image:
+    linear-gradient(90deg, transparent 0 calc(100% - 118px), oklch(0.65 0.2 25 / 0.4) calc(100% - 118px) calc(100% - 116px), transparent calc(100% - 116px)),
+    repeating-linear-gradient(180deg, transparent 0 31px, oklch(0.72 0.09 240 / 0.3) 31px 32px);
+}
+
+/* Shadow that deepens while the cover is edge-on, then lifts. */
+.nb-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, oklch(0 0 0 / 0.55), oklch(0 0 0 / 0.1));
+  opacity: 0;
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.nb-stage[data-phase="opening"] .nb-shade {
+  animation: nb-shade 1.5s ease forwards;
+}
+
+@keyframes nb-shade {
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .nb-rings {
+    width: 40px;
+    background-size: 40px 34px, auto;
+  }
+}

@@ -44,6 +44,7 @@ import { syncProfileOnLoad } from "@/lib/profile-service";
 import { AppSidebar, type Section } from "@/components/AppSidebar";
 import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
+import { NotebookOpening } from "@/components/NotebookOpening";
 import { NewNoteModal } from "@/components/NewNoteModal";
 import {
   AlertDialog,
@@ -600,6 +601,7 @@ function Dashboard() {
   return (
     <div className="dashboard-notebook relative isolate flex min-h-screen">
       <div className="notebook-bg" aria-hidden="true" />
+      <NotebookOpening name={profile.name} />
       <AppSidebar
         profile={profile}
         sectionCounts={sectionCounts}
