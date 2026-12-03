@@ -512,16 +512,16 @@
   -webkit-backface-visibility: hidden;
 }
 
-/* Navy leatherette cover with a hint of grain. */
+/* Bright blue cover in the same blue as the app's buttons, with a paper-white label. */
 .nb-front {
   display: flex;
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(circle at 20% 15%, oklch(0.4 0.1 262 / 0.5), transparent 55%),
-    repeating-radial-gradient(circle at 30% 40%, oklch(1 0 0 / 0.025) 0 1px, transparent 1px 3px),
-    linear-gradient(135deg, oklch(0.32 0.1 262), oklch(0.2 0.07 266));
-  box-shadow: inset -14px 0 30px -12px oklch(0 0 0 / 0.5);
+    radial-gradient(circle at 20% 15%, oklch(0.72 0.14 255 / 0.55), transparent 55%),
+    repeating-linear-gradient(180deg, transparent 0 31px, oklch(1 0 0 / 0.07) 31px 32px),
+    linear-gradient(135deg, oklch(0.58 0.19 262), oklch(0.5 0.2 264));
+  box-shadow: inset -14px 0 30px -12px oklch(0.3 0.12 265 / 0.45);
 }
 
 /* Spiral rings along the binding edge. */
@@ -534,7 +534,7 @@
   background:
     radial-gradient(circle, oklch(0.88 0.02 250) 0 5px, oklch(0.55 0.03 255) 6px, transparent 8px)
       50% 14px / 56px 34px repeat-y,
-    linear-gradient(90deg, oklch(0.14 0.05 266), oklch(0.24 0.08 264));
+    linear-gradient(90deg, oklch(0.4 0.15 264), oklch(0.48 0.18 263));
 }
 
 .nb-label {
@@ -597,8 +597,8 @@
   bottom: 0;
   right: 9%;
   width: 14px;
-  background: linear-gradient(90deg, oklch(0.1 0.02 265), oklch(0.2 0.03 265), oklch(0.1 0.02 265));
-  box-shadow: 0 0 8px oklch(0 0 0 / 0.4);
+  background: linear-gradient(90deg, oklch(0.99 0.012 95 / 0.75), oklch(0.99 0.012 95 / 0.95), oklch(0.99 0.012 95 / 0.75));
+  box-shadow: 0 0 8px oklch(0.3 0.12 265 / 0.3);
 }
 
 /* Inside of the cover: ruled paper with a red margin. */
@@ -614,7 +614,7 @@
 .nb-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, oklch(0 0 0 / 0.55), oklch(0 0 0 / 0.1));
+  background: linear-gradient(90deg, oklch(0.3 0.1 265 / 0.4), oklch(0.3 0.1 265 / 0.05));
   opacity: 0;
   pointer-events: none;
   backface-visibility: hidden;
