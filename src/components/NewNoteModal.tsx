@@ -11,6 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ReminderFields } from "@/components/ReminderFields";
+import {
+  DEFAULT_REMIND_MINUTES,
+  askForNotifications,
+  fromLocalInputValue,
+  notificationPermission,
+} from "@/lib/reminders";
 import {
   Select,
   SelectContent,
@@ -55,6 +62,8 @@ export function NewNoteModal({
   const [category, setCategory] = useState<string>(defaultFolder ?? folders[0] ?? "General Study");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
+  const [dueText, setDueText] = useState("");
+  const [remindMinutes, setRemindMinutes] = useState(DEFAULT_REMIND_MINUTES);
   const [attachment, setAttachment] = useState<NoteAttachment | undefined>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -106,6 +115,13 @@ export function NewNoteModal({
       setError("Give your note a title before saving.");
       return;
     }
+    const dueAt = fromLocalInputValue(dueText);
+    if (dueText && dueAt === null) {
+      setError("Choose a valid deadline date and time, or clear it.");
+      return;
+    }
+    // Asking must happen while the click that started this save is still fresh.
+    if (dueAt !== null && notificationPermission() === "default") void askForNotifications();
     setSaving(true);
     setError("");
     try {
@@ -118,10 +134,13 @@ export function NewNoteModal({
           .map((t) => t.trim().replace(/^#/, ""))
           .filter(Boolean),
         ...(attachment ? { attachment } : {}),
+        ...(dueAt !== null ? { dueAt, remindMinutes } : {}),
       });
       setTitle("");
       setBody("");
       setTags("");
+      setDueText("");
+      setRemindMinutes(DEFAULT_REMIND_MINUTES);
       setAttachment(undefined);
       onSaved(saved);
       onOpenChange(false);
@@ -219,6 +238,15 @@ export function NewNoteModal({
               placeholder="e.g. #Azure, #Database (comma separated)"
             />
           </div>
+
+          <ReminderFields
+            idPrefix="new"
+            dueText={dueText}
+            remindMinutes={remindMinutes}
+            onDueChange={setDueText}
+            onRemindChange={setRemindMinutes}
+            disabled={saving}
+          />
 
           <div className="space-y-2">
             <Label>Document attachment <span className="font-normal text-muted-foreground">(optional)</span></Label>

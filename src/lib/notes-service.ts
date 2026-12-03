@@ -26,7 +26,8 @@ import {
 /** Where notes go when the folder they were in is deleted. */
 export const FALLBACK_FOLDER = "General Study";
 
-export type NewNoteInput = Pick<Note, "title" | "category" | "body" | "tags" | "attachment">;
+export type NewNoteInput = Pick<Note, "title" | "category" | "body" | "tags" | "attachment"> &
+  Partial<Pick<Note, "dueAt" | "remindMinutes">>;
 
 interface ApiNote {
   id: string;
@@ -38,6 +39,8 @@ interface ApiNote {
   favorite?: boolean;
   deletedAt?: number | null;
   attachment?: { name: string; size: number; url: string };
+  dueAt?: number | null;
+  remindMinutes?: number | null;
 }
 
 export class NotesApiError extends Error {
@@ -70,6 +73,8 @@ function fromApi(note: ApiNote): Note {
     updatedAt: note.updatedAt,
     favorite: Boolean(note.favorite),
     deletedAt: note.deletedAt ?? null,
+    dueAt: note.dueAt ?? null,
+    remindMinutes: note.dueAt ? (note.remindMinutes ?? 60) : null,
     ...(note.attachment
       ? {
           attachment: {
@@ -155,7 +160,12 @@ export async function removeNote(mode: AuthMode | undefined, id: string): Promis
 export async function updateNote(
   mode: AuthMode | undefined,
   id: string,
-  patch: { favorite?: boolean; trashed?: boolean },
+  patch: {
+    favorite?: boolean;
+    trashed?: boolean;
+    dueAt?: number | null;
+    remindMinutes?: number | null;
+  },
 ): Promise<Note> {
   if (!usesCloudNotes(mode)) return updateLocalNote(id, patch);
   const payload = await request<{ note: ApiNote }>(`/api/notes/${encodeURIComponent(id)}`, {

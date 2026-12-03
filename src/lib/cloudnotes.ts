@@ -28,6 +28,10 @@ export interface Note {
   favorite?: boolean;
   /** When the note was moved to the trash; absent or null for live notes. */
   deletedAt?: number | null;
+  /** Deadline (epoch ms) the person wants to be reminded about; absent or null for none. */
+  dueAt?: number | null;
+  /** How many minutes before `dueAt` to remind (0 = at the deadline). */
+  remindMinutes?: number | null;
 }
 
 export interface Profile {
@@ -285,7 +289,7 @@ export function saveNotes(notes: Note[]) {
 }
 
 export function addNote(
-  input: Pick<Note, "title" | "category" | "body" | "tags" | "attachment">,
+  input: Pick<Note, "title" | "category" | "body" | "tags" | "attachment" | "dueAt" | "remindMinutes">,
 ): Note {
   const note: Note = { ...input, id: `n_${Date.now()}`, updatedAt: Date.now() };
   saveNotes([note, ...getNotes()]);
@@ -297,7 +301,15 @@ export function deleteNote(id: string) {
 }
 
 /** Star or unstar a note, or move it to / out of the trash (local and guest sessions). */
-export function updateNote(id: string, patch: { favorite?: boolean; trashed?: boolean }): Note {
+export function updateNote(
+  id: string,
+  patch: {
+    favorite?: boolean;
+    trashed?: boolean;
+    dueAt?: number | null;
+    remindMinutes?: number | null;
+  },
+): Note {
   const notes = getNotes();
   const index = notes.findIndex((n) => n.id === id);
   const current = notes[index];
@@ -306,6 +318,13 @@ export function updateNote(id: string, patch: { favorite?: boolean; trashed?: bo
     ...current,
     ...(patch.favorite === undefined ? {} : { favorite: patch.favorite }),
     ...(patch.trashed === undefined ? {} : { deletedAt: patch.trashed ? Date.now() : null }),
+    ...(patch.dueAt === undefined
+      ? patch.remindMinutes === undefined
+        ? {}
+        : { remindMinutes: patch.remindMinutes }
+      : patch.dueAt === null
+        ? { dueAt: null, remindMinutes: null }
+        : { dueAt: patch.dueAt, remindMinutes: patch.remindMinutes ?? current.remindMinutes ?? 60 }),
   };
   notes[index] = next;
   saveNotes(notes);

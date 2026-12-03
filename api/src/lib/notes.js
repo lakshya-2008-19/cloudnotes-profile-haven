@@ -29,6 +29,13 @@ const MAX_BODY = 20000;
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 40;
 
+// Deadline reminders: how long before the deadline the person wants to be reminded (minutes).
+// Keep in sync with REMIND_OPTIONS in src/lib/reminders.ts.
+const REMIND_MINUTES = [0, 15, 60, 1440, 2880];
+const DEFAULT_REMIND_MINUTES = 60;
+const MIN_DUE = Date.UTC(2000, 0, 1);
+const MAX_DUE = Date.UTC(2100, 0, 1);
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class HttpError extends Error {
@@ -99,6 +106,18 @@ function parseAttachment(raw) {
   return { name, extension, bytes };
 }
 
+function checkDue(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < MIN_DUE || value > MAX_DUE) {
+    throw new HttpError(400, "Choose a valid deadline date and time.");
+  }
+  return Math.round(value);
+}
+
+function checkRemind(value) {
+  if (!REMIND_MINUTES.includes(value)) throw new HttpError(400, "Choose how long before the deadline to be reminded.");
+  return value;
+}
+
 function parseNewNote(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new HttpError(400, "Request body must be a JSON object.");
@@ -125,12 +144,22 @@ function parseNewNote(input) {
     .slice(0, MAX_TAGS)
     .map((tag) => tag.slice(0, MAX_TAG_LENGTH));
 
+  const dueAt =
+    input.dueAt === undefined || input.dueAt === null ? null : checkDue(input.dueAt);
+  let remindMinutes = null;
+  if (dueAt !== null) {
+    remindMinutes =
+      input.remindMinutes === undefined ? DEFAULT_REMIND_MINUTES : checkRemind(input.remindMinutes);
+  }
+
   return {
     title,
     category,
     body,
     tags,
     attachment: parseAttachment(input.attachment),
+    dueAt,
+    remindMinutes,
   };
 }
 
@@ -150,6 +179,8 @@ function toApiNote(row, signedUrl) {
     updatedAt: Date.parse(row.updated_at),
     favorite: Boolean(row.favorite),
     deletedAt: row.deleted_at ? Date.parse(row.deleted_at) : null,
+    dueAt: row.due_at ? Date.parse(row.due_at) : null,
+    remindMinutes: row.due_at ? (row.remind_minutes ?? DEFAULT_REMIND_MINUTES) : null,
   };
   if (row.attachment_path && signedUrl) {
     note.attachment = { name: row.attachment_name, size: row.attachment_size, url: signedUrl };
@@ -214,6 +245,8 @@ function createNotesService(supabase) {
           attachment_name: note.attachment ? note.attachment.name : null,
           attachment_path: attachmentPath,
           attachment_size: note.attachment ? note.attachment.bytes.length : null,
+          due_at: note.dueAt == null ? null : new Date(note.dueAt).toISOString(),
+          remind_minutes: note.dueAt == null ? null : (note.remindMinutes ?? DEFAULT_REMIND_MINUTES),
         })
         .select()
         .single();
@@ -227,7 +260,7 @@ function createNotesService(supabase) {
       return toApiNote(data, urls.get(data.attachment_path));
     },
 
-    /** Star/unstar a note or move it to / out of the trash. Other fields are never touched. */
+    /** Star/unstar a note, move it to / out of the trash, or set/clear its deadline reminder. */
     async update(userId, id, patch) {
       if (!UUID_RE.test(id)) throw new HttpError(404, "Note not found.");
       if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
@@ -241,6 +274,19 @@ function createNotesService(supabase) {
       if (patch.trashed !== undefined) {
         if (typeof patch.trashed !== "boolean") throw new HttpError(400, "Invalid trash flag.");
         changes.deleted_at = patch.trashed ? new Date().toISOString() : null;
+      }
+      if (patch.dueAt !== undefined || patch.remindMinutes !== undefined) {
+        if (patch.dueAt === null) {
+          changes.due_at = null; // clearing the deadline clears its reminder too
+          changes.remind_minutes = null;
+        } else {
+          if (patch.dueAt !== undefined) changes.due_at = new Date(checkDue(patch.dueAt)).toISOString();
+          if (patch.remindMinutes !== undefined) {
+            changes.remind_minutes = checkRemind(patch.remindMinutes);
+          } else if (patch.dueAt !== undefined) {
+            changes.remind_minutes = DEFAULT_REMIND_MINUTES;
+          }
+        }
       }
       if (Object.keys(changes).length === 0) throw new HttpError(400, "Nothing to update.");
 

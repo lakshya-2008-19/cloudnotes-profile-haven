@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Bell,
   Bookmark,
   Cloud,
   FileText,
@@ -46,6 +47,17 @@ import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NotebookOpening } from "@/components/NotebookOpening";
 import { NewNoteModal } from "@/components/NewNoteModal";
+import { NoteViewDialog } from "@/components/NoteViewDialog";
+import {
+  askForNotifications,
+  dueState,
+  formatDue,
+  notesWithDeadline,
+  notificationPermission,
+  reminderMessage,
+  showSystemNotification,
+  takeDueReminders,
+} from "@/lib/reminders";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -104,6 +116,7 @@ const SECTION_TITLES: Record<Section, string> = {
   favorites: "Favorites",
   categories: "Categories",
   recent: "Recent Notes",
+  reminders: "Reminders",
   trash: "Trash",
 };
 
@@ -112,6 +125,7 @@ const EMPTY_MESSAGES: Record<Section, string> = {
   favorites: "No favorites yet. Tap the bookmark on a note to keep it here.",
   categories: "No notes in any folder yet. Create one with “New Note”.",
   recent: `Nothing changed in the last ${RECENT_DAYS} days.`,
+  reminders: "No deadlines yet. Open a note and set a reminder, or add a deadline when you create one.",
   trash: "The trash is empty. Deleted notes wait here until you remove them for good.",
 };
 
@@ -133,6 +147,8 @@ function Dashboard() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [section, setSection] = useState<Section>("all");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [permission, setPermission] = useState<ReturnType<typeof notificationPermission>>("unsupported");
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -236,6 +252,7 @@ function Dashboard() {
       all: liveNotes.length,
       favorites: liveNotes.filter((n) => n.favorite).length,
       recent: liveNotes.filter((n) => n.updatedAt >= cutoff).length,
+      reminders: notesWithDeadline(liveNotes).length,
       trash: trashedNotes.length,
     };
   }, [liveNotes, trashedNotes]);
@@ -251,6 +268,8 @@ function Dashboard() {
       pool = trashedNotes;
     } else if (section === "favorites") {
       pool = liveNotes.filter((n) => n.favorite);
+    } else if (section === "reminders") {
+      pool = notesWithDeadline(liveNotes);
     } else if (section === "recent") {
       const cutoff = Date.now() - RECENT_MS;
       pool = liveNotes.filter((n) => n.updatedAt >= cutoff);
@@ -267,6 +286,9 @@ function Dashboard() {
         )
       : pool;
     const key = (n: Note) => (inTrash ? (n.deletedAt ?? 0) : n.updatedAt);
+    if (section === "reminders" && !activeFolder) {
+      return [...matching].sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0));
+    }
     return [...matching].sort((a, b) => key(b) - key(a));
   }, [liveNotes, trashedNotes, search, section, activeFolder, inTrash]);
 
@@ -424,6 +446,50 @@ function Dashboard() {
     return <div className="dashboard-notebook min-h-screen" />;
   }
 
+  const viewingNote = useMemo(
+    () => notes.find((n) => n.id === viewingId) ?? null,
+    [notes, viewingId],
+  );
+
+  useEffect(() => setPermission(notificationPermission()), []);
+
+  // While CloudNotes is open, check for due reminders every 30 seconds.
+  useEffect(() => {
+    if (!hydrated) return;
+    function check() {
+      for (const note of takeDueReminders(notes)) {
+        const open = () => setViewingId(note.id);
+        const shown = showSystemNotification(note, open);
+        toast(reminderMessage(note), {
+          duration: shown ? 8000 : 30000,
+          action: { label: "Open", onClick: open },
+        });
+      }
+    }
+    check();
+    const timer = window.setInterval(check, 30000);
+    return () => window.clearInterval(timer);
+  }, [notes, hydrated]);
+
+  function renderDueBadge(note: Note) {
+    if (typeof note.dueAt !== "number" || note.deletedAt) return null;
+    const state = dueState(note.dueAt);
+    return (
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold",
+          state === "overdue" && "border-red-300 bg-red-50 text-red-700",
+          state === "soon" && "border-amber-300 bg-amber-50 text-amber-800",
+          state === "later" && "border-blue-200 bg-blue-50 text-blue-700",
+        )}
+      >
+        <Bell className="h-3 w-3" />
+        {state === "overdue" ? "Overdue · " : "Due "}
+        {formatDue(note.dueAt)}
+      </span>
+    );
+  }
+
   const title = activeFolder ?? SECTION_TITLES[section];
   const showFolderCards = !activeFolder && (section === "all" || section === "categories");
 
@@ -511,7 +577,15 @@ function Dashboard() {
           {usesCloudNotes(mode) ? "Saved to your account ✓" : "Saved on this device"}
         </span>
 
-        <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">{note.title}</h3>
+        <h3 className="mt-2 pr-16 text-lg font-bold leading-snug">
+          <button
+            type="button"
+            onClick={() => setViewingId(note.id)}
+            className="break-words text-left hover:underline focus-visible:underline"
+          >
+            {note.title}
+          </button>
+        </h3>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <span
             className={cn(
@@ -527,8 +601,18 @@ function Dashboard() {
               #{note.tags[0]}
             </span>
           )}
+          {renderDueBadge(note)}
         </div>
-        <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">{excerptOf(note.body)}</p>
+        <p className="mt-2 line-clamp-3 break-words text-sm text-muted-foreground">{excerptOf(note.body)}</p>
+        {note.body.length > 120 && (
+          <button
+            type="button"
+            onClick={() => setViewingId(note.id)}
+            className="mt-1 self-start text-xs font-semibold text-primary hover:underline"
+          >
+            Read full note
+          </button>
+        )}
 
         {note.attachment && !note.deletedAt && (
           <a
@@ -560,12 +644,17 @@ function Dashboard() {
     return (
       <div key={note.id} className="flex items-center gap-4 px-4 py-3">
         <Folder className={cn("h-5 w-5 shrink-0", folderTone(note.category).icon)} />
-        <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => setViewingId(note.id)}
+          className="min-w-0 flex-1 text-left"
+        >
           <p className="truncate font-semibold">{note.title}</p>
           <p className="truncate text-xs text-muted-foreground">
             {note.category} · {excerptOf(note.body, 90)}
           </p>
-        </div>
+        </button>
+        {renderDueBadge(note)}
         {note.attachment && !note.deletedAt && (
           <a
             href={note.attachment.dataUrl}
@@ -757,6 +846,23 @@ function Dashboard() {
             </p>
           )}
 
+          {section === "reminders" && !activeFolder && permission === "default" && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Allow notifications so CloudNotes can alert you before a deadline.
+              <Button
+                size="sm"
+                onClick={() => void askForNotifications().then(() => setPermission(notificationPermission()))}
+              >
+                Turn on notifications
+              </Button>
+            </div>
+          )}
+          {section === "reminders" && !activeFolder && permission === "denied" && (
+            <p className="mt-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
+              Browser notifications are blocked, so reminders will show inside CloudNotes only. You can allow them in your browser's site settings.
+            </p>
+          )}
+
           {visibleNotes.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
               {search.trim()
@@ -792,6 +898,15 @@ function Dashboard() {
         defaultFolder={activeFolder}
         onSignedOut={leaveToLogin}
         onSaved={(note) => setNotes((current) => [note, ...current])}
+      />
+      <NoteViewDialog
+        note={viewingNote}
+        mode={mode}
+        onClose={() => setViewingId(null)}
+        onChanged={(updated) =>
+          setNotes((current) => current.map((n) => (n.id === updated.id ? updated : n)))
+        }
+        onSignedOut={leaveToLogin}
       />
       <NewFolderDialog
         open={newFolderOpen}

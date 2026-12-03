@@ -1,4 +1,5 @@
 import {
+  Bell,
   ChevronRight,
   Clock,
   Cloud,
@@ -18,13 +19,14 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { cn } from "@/lib/utils";
 
 /** The top-level views in the sidebar. A folder is chosen separately (see `activeFolder`). */
-export type Section = "all" | "favorites" | "categories" | "recent" | "trash";
+export type Section = "all" | "favorites" | "categories" | "recent" | "reminders" | "trash";
 
 const NAV_ITEMS: { id: Section; label: string; icon: typeof FileText }[] = [
   { id: "all", label: "All Notes", icon: FileText },
   { id: "favorites", label: "Favorites", icon: Star },
   { id: "categories", label: "Categories", icon: ListTodo },
   { id: "recent", label: "Recent", icon: Clock },
+  { id: "reminders", label: "Reminders", icon: Bell },
   { id: "trash", label: "Trash", icon: Trash2 },
 ];
 
