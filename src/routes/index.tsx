@@ -442,10 +442,6 @@ function Dashboard() {
 
   const notesInFolder = (folder: string) => notes.filter((n) => n.category === folder).length;
 
-  if (!hydrated) {
-    return <div className="dashboard-notebook min-h-screen" />;
-  }
-
   const viewingNote = useMemo(
     () => notes.find((n) => n.id === viewingId) ?? null,
     [notes, viewingId],
@@ -470,6 +466,10 @@ function Dashboard() {
     const timer = window.setInterval(check, 30000);
     return () => window.clearInterval(timer);
   }, [notes, hydrated]);
+
+  if (!hydrated) {
+    return <div className="dashboard-notebook min-h-screen" />;
+  }
 
   function renderDueBadge(note: Note) {
     if (typeof note.dueAt !== "number" || note.deletedAt) return null;
@@ -562,8 +562,13 @@ function Dashboard() {
     return (
       <article
         key={note.id}
+        onClick={(event) => {
+          // Buttons, links and menus inside the card keep their own behaviour.
+          if ((event.target as HTMLElement).closest("button, a, [role='menu'], [role='menuitem']")) return;
+          setViewingId(note.id);
+        }}
         className={cn(
-          "note-card relative flex flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
+          "note-card relative flex cursor-pointer flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
           note.deletedAt && "opacity-80",
         )}
       >
@@ -642,7 +647,14 @@ function Dashboard() {
 
   function renderRow(note: Note) {
     return (
-      <div key={note.id} className="flex items-center gap-4 px-4 py-3">
+      <div
+        key={note.id}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest("button, a, [role='menu'], [role='menuitem']")) return;
+          setViewingId(note.id);
+        }}
+        className="flex cursor-pointer items-center gap-4 px-4 py-3"
+      >
         <Folder className={cn("h-5 w-5 shrink-0", folderTone(note.category).icon)} />
         <button
           type="button"
