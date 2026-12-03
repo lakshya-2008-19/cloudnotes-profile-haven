@@ -245,8 +245,13 @@ function createNotesService(supabase) {
           attachment_name: note.attachment ? note.attachment.name : null,
           attachment_path: attachmentPath,
           attachment_size: note.attachment ? note.attachment.bytes.length : null,
-          due_at: note.dueAt == null ? null : new Date(note.dueAt).toISOString(),
-          remind_minutes: note.dueAt == null ? null : (note.remindMinutes ?? DEFAULT_REMIND_MINUTES),
+          // Only sent with a deadline, so notes still save before the reminders migration is run.
+          ...(note.dueAt == null
+            ? {}
+            : {
+                due_at: new Date(note.dueAt).toISOString(),
+                remind_minutes: note.remindMinutes ?? DEFAULT_REMIND_MINUTES,
+              }),
         })
         .select()
         .single();
