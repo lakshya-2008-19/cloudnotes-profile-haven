@@ -19,7 +19,6 @@ const note = (overrides: Partial<Note> = {}): Note => ({
   category: "General Study",
   body: "Chapter 1\nChapter 2",
   tags: [],
-  createdAt: NOW,
   updatedAt: NOW,
   ...overrides,
 });
