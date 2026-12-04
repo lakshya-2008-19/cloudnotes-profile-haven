@@ -843,25 +843,25 @@ function Dashboard() {
         {showFolderCards && (
           <section className="mt-6">
             <h2 className="text-xl font-bold">Subject Folders</h2>
-            <div className="mt-3 flex flex-wrap gap-4">
+            <div className="-mx-4 mt-3 flex scroll-pl-4 snap-x gap-3 overflow-x-auto px-4 pb-3 pt-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:gap-4 md:overflow-visible md:px-0 md:pb-0 md:pt-0 [&::-webkit-scrollbar]:hidden">
               {folders.map((folder) => (
                 <button
                   key={folder}
                   type="button"
                   onClick={() => selectFolder(folder)}
-                  className="flex min-w-56 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md"
+                  className="flex min-w-48 shrink-0 snap-start items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-shadow hover:shadow-md md:min-w-56"
                 >
                   <Folder className={cn("h-6 w-6", folderTone(folder).icon)} />
                   <span className="font-semibold">{folder}</span>
                   <span className="ml-auto text-xs text-muted-foreground">
-                    {folderCounts[folder] ?? 0} notes
+                    {folderCounts[folder] ?? 0} {(folderCounts[folder] ?? 0) === 1 ? "note" : "notes"}
                   </span>
                 </button>
               ))}
               <button
                 type="button"
                 onClick={() => setNewFolderOpen(true)}
-                className="flex min-w-40 items-center justify-center rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                className="flex min-w-32 shrink-0 snap-start items-center justify-center rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               >
                 Add New
               </button>
