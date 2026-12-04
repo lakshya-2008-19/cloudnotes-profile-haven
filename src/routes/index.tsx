@@ -8,6 +8,7 @@ import {
   Folder,
   LayoutGrid,
   List,
+  Menu,
   MoreVertical,
   Paperclip,
   Plus,
@@ -147,6 +148,7 @@ function Dashboard() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const [section, setSection] = useState<Section>("all");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [permission, setPermission] = useState<ReturnType<typeof notificationPermission>>("unsupported");
   const [newNoteOpen, setNewNoteOpen] = useState(false);
@@ -304,12 +306,14 @@ function Dashboard() {
   }, [section, activeFolder, folders, visibleNotes]);
 
   function selectSection(next: Section) {
+    setMenuOpen(false);
     setSection(next);
     setActiveFolder(null);
     setSearch("");
   }
 
   function selectFolder(folder: string | null) {
+    setMenuOpen(false);
     setSection("all");
     setActiveFolder(folder);
   }
@@ -713,12 +717,28 @@ function Dashboard() {
         activeFolder={activeFolder}
         onSelectSection={selectSection}
         onSelectFolder={selectFolder}
-        onNewFolder={() => setNewFolderOpen(true)}
+        onNewFolder={() => {
+          setMenuOpen(false);
+          setNewFolderOpen(true);
+        }}
         onRemoveFolder={setFolderToDelete}
-        onOpenProfile={() => setProfileOpen(true)}
+        onOpenProfile={() => {
+          setMenuOpen(false);
+          setProfileOpen(true);
+        }}
         mode={mode}
         onSignOut={() => signOut(mode)}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
       />
+      {menuOpen && (
+        <button
+          type="button"
+          aria-label="Close menu"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+        />
+      )}
 
       <AlertDialog
         open={folderToDelete !== null}
@@ -749,15 +769,25 @@ function Dashboard() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <main className="min-w-0 flex-1 px-8 py-6">
+      <main className="min-w-0 flex-1 px-4 py-4 md:px-8 md:py-6">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight">My Study Notes</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Dashboard / {title}</p>
-          </div>
           <div className="flex items-center gap-3">
-            <div className="relative w-72">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+              className="rounded-lg border border-border bg-card p-2 shadow-sm md:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">My Study Notes</h1>
+              <p className="mt-1 truncate text-sm text-muted-foreground">Dashboard / {title}</p>
+            </div>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-3 md:w-auto md:flex-nowrap">
+            <div className="relative w-full md:w-72">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}

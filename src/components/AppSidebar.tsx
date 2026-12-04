@@ -49,6 +49,9 @@ interface AppSidebarProps {
   /** Session type: "account" notes sync through the API, others stay in this browser. */
   mode: AuthMode | undefined;
   onSignOut: () => void;
+  /** Phones only: whether the slide-out menu is showing. The sidebar is always visible from md up. */
+  open: boolean;
+  onClose: () => void;
 }
 
 export function AppSidebar({
@@ -66,9 +69,24 @@ export function AppSidebar({
   onOpenProfile,
   mode,
   onSignOut,
+  open,
+  onClose,
 }: AppSidebarProps) {
   return (
-    <aside className="parchment-panel fortress-scroll flex h-screen w-72 shrink-0 flex-col">
+    <aside
+      className={cn(
+        "parchment-panel fortress-scroll fixed inset-y-0 left-0 z-40 flex h-screen w-72 max-w-[85vw] shrink-0 flex-col transition-transform duration-200 md:static md:z-auto md:max-w-none md:translate-x-0",
+        open ? "translate-x-0 shadow-2xl" : "-translate-x-full md:shadow-none",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close menu"
+        className="absolute right-6 top-5 z-10 rounded-lg p-2 text-fortress-ink md:hidden"
+      >
+        <X className="h-5 w-5" />
+      </button>
       {/* Brand */}
       <div className="flex items-center gap-2.5 px-5 pt-6">
         <span className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-fortress-gold bg-fortress-night">

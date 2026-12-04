@@ -99,7 +99,7 @@ export function NoteViewDialog({ note, mode, onClose, onChanged, onSignedOut }: 
 
   return (
     <Dialog open={note !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] grid-cols-[minmax(0,1fr)] flex-col gap-4 sm:max-w-3xl">
+      <DialogContent className="flex max-h-[90vh] grid-cols-[minmax(0,1fr)] flex-col gap-4 overflow-y-auto sm:max-w-3xl">
         {note && (
           <>
             <DialogHeader className="shrink-0">
@@ -141,7 +141,7 @@ export function NoteViewDialog({ note, mode, onClose, onChanged, onSignedOut }: 
 
             {/* The whole note scrolls here, so even a very long one can be read to the end. */}
             <div
-              className="min-h-[8rem] flex-1 overflow-y-auto rounded-lg border border-border bg-muted/30 p-4"
+              className="max-h-[40vh] min-h-[8rem] flex-1 overflow-y-auto rounded-lg border border-border bg-muted/30 p-4 sm:max-h-none"
               tabIndex={0}
               aria-label="Note text"
             >

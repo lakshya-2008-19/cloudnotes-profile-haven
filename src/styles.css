@@ -373,7 +373,7 @@
 
 /* Legal-pad sidebar with spiral binding holes down its right edge. */
 .dashboard-notebook .parchment-panel {
-  position: relative;
+  /* position comes from the utility classes: fixed drawer on phones, static from md up */
   box-shadow:
     inset 0 0 0 1px oklch(0.8 0.08 90 / 0.7),
     6px 0 18px -10px oklch(0.35 0.06 265 / 0.35);
