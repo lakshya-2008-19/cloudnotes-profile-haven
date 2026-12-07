@@ -23,6 +23,7 @@ import {
   notificationPermission,
   toLocalInputValue,
 } from "@/lib/reminders";
+import { isImageAttachment } from "@/lib/note-attachments";
 import { cn } from "@/lib/utils";
 
 interface NoteViewDialogProps {
@@ -151,6 +152,14 @@ export function NoteViewDialog({ note, mode, onClose, onChanged, onSignedOut }: 
                 <p className="text-sm italic text-muted-foreground">This note has no text.</p>
               )}
             </div>
+
+            {note.attachment && !trashed && isImageAttachment(note.attachment.name) && (
+              <img
+                src={note.attachment.dataUrl}
+                alt={note.attachment.name}
+                className="max-h-[45vh] w-full shrink-0 rounded-lg border border-border bg-muted/30 object-contain"
+              />
+            )}
 
             {note.attachment && !trashed && (
               <a

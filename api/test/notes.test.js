@@ -224,3 +224,45 @@ describe("classifySupabaseError", () => {
     expect(classifySupabaseError(error)).toBe(expected);
   });
 });
+
+describe("pictures and slides", () => {
+  const sig = {
+    "a.png": Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]),
+    "a.jpg": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]),
+    "a.jpeg": Buffer.from([0xff, 0xd8, 0xff, 0xdb, 1, 2, 3]),
+    "a.gif": Buffer.from("GIF89a-data"),
+    "a.webp": Buffer.concat([Buffer.from("RIFF"), Buffer.from([1, 0, 0, 0]), Buffer.from("WEBPVP8 ")]),
+    "a.pptx": Buffer.from([0x50, 0x4b, 0x03, 0x04, 9, 9]),
+    "a.ppt": Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 9, 9]),
+  };
+  const withFile = (name, bytes) =>
+    note({ attachment: { name, size: bytes.length, dataUrl: dataUrl(bytes, "application/octet-stream") } });
+
+  it("stores each accepted type", async () => {
+    for (const [name, bytes] of Object.entries(sig)) {
+      const service = createNotesService(createFakeSupabase());
+      const saved = await service.create("user-a", withFile(name, bytes));
+      expect(saved.attachment.name).toBe(name);
+    }
+  });
+
+  it("uploads pictures with their real content type", async () => {
+    const supabase = createFakeSupabase();
+    const types = [];
+    const original = supabase.storage.from;
+    supabase.storage.from = (bucket) => {
+      const api = original.call(supabase.storage, bucket);
+      return { ...api, upload: (path, bytes, options) => (types.push(options.contentType), api.upload(path, bytes, options)) };
+    };
+    const service = createNotesService(supabase);
+    await service.create("user-a", withFile("a.png", sig["a.png"]));
+    await service.create("user-a", withFile("a.pptx", sig["a.pptx"]));
+    expect(types).toEqual(["image/png", "application/octet-stream"]);
+  });
+
+  it("rejects a picture whose contents are something else, and SVG", async () => {
+    const service = createNotesService(createFakeSupabase());
+    await expect(service.create("user-a", withFile("fake.png", Buffer.from("not a png")))).rejects.toMatchObject({ status: 400 });
+    await expect(service.create("user-a", withFile("x.svg", Buffer.from("<svg onload=alert(1)>")))).rejects.toMatchObject({ status: 400 });
+  });
+});

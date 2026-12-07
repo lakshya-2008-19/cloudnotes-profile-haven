@@ -48,6 +48,7 @@ import { EditProfileModal } from "@/components/EditProfileModal";
 import { NewFolderDialog } from "@/components/NewFolderDialog";
 import { NotebookOpening } from "@/components/NotebookOpening";
 import { NewNoteModal } from "@/components/NewNoteModal";
+import { isImageAttachment } from "@/lib/note-attachments";
 import { NoteViewDialog } from "@/components/NoteViewDialog";
 import {
   askForNotifications,
@@ -620,6 +621,22 @@ function Dashboard() {
             className="mt-1 self-start text-xs font-semibold text-primary hover:underline"
           >
             Read full note
+          </button>
+        )}
+
+        {note.attachment && !note.deletedAt && isImageAttachment(note.attachment.name) && (
+          <button
+            type="button"
+            onClick={() => setViewingId(note.id)}
+            aria-label={`Open ${note.title} with picture`}
+            className="mt-3 block overflow-hidden rounded-lg border border-border"
+          >
+            <img
+              src={note.attachment.dataUrl}
+              alt={note.attachment.name}
+              loading="lazy"
+              className="h-36 w-full object-cover"
+            />
           </button>
         )}
 

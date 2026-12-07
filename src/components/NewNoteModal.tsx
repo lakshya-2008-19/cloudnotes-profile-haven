@@ -3,10 +3,13 @@ import { Bold, Code, FileText, Italic, Link2, Paperclip, X } from "lucide-react"
 import { type AuthMode, type Note } from "@/lib/cloudnotes";
 import { createNote, NotesApiError, usesCloudNotes } from "@/lib/notes-service";
 import {
+  isImageAttachment,
   maxAttachmentSize,
+  NOTE_ATTACHMENT_ACCEPT,
   validateNoteAttachmentFile,
   type NoteAttachment,
 } from "@/lib/note-attachments";
+import { shrinkImage } from "@/lib/image-compress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,8 +78,10 @@ export function NewNoteModal({
     if (open && defaultFolder) setCategory(defaultFolder);
   }, [open, defaultFolder]);
 
-  function handleAttachment(file: File | undefined) {
-    if (!file) return;
+  async function handleAttachment(picked: File | undefined) {
+    if (!picked) return;
+    // Big phone photos are shrunk first so they fit; other files are used as they are.
+    const file = await shrinkImage(picked);
     const validationError = validateNoteAttachmentFile(file, maxAttachmentSize(usesCloudNotes(mode)));
     if (validationError) {
       setError(validationError);
@@ -89,10 +94,10 @@ export function NewNoteModal({
         setAttachment({ name: file.name, size: file.size, dataUrl: reader.result });
         setError("");
       } else {
-        setError("This document could not be read. Please try another file.");
+        setError("This file could not be read. Please try another one.");
       }
     };
-    reader.onerror = () => setError("This document could not be read. Please try another file.");
+    reader.onerror = () => setError("This file could not be read. Please try another one.");
     reader.readAsDataURL(file);
   }
 
@@ -249,20 +254,28 @@ export function NewNoteModal({
           />
 
           <div className="space-y-2">
-            <Label>Document attachment <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <Label>Attachment <span className="font-normal text-muted-foreground">(optional)</span></Label>
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              accept={NOTE_ATTACHMENT_ACCEPT}
               className="hidden"
               onChange={(event) => {
-                handleAttachment(event.target.files?.[0]);
+                void handleAttachment(event.target.files?.[0]);
                 event.target.value = "";
               }}
             />
             {attachment ? (
               <div className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
-                <FileText className="h-4 w-4 shrink-0 text-primary" />
+                {isImageAttachment(attachment.name) ? (
+                  <img
+                    src={attachment.dataUrl}
+                    alt=""
+                    className="h-12 w-12 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="h-4 w-4 shrink-0 text-primary" />
+                )}
                 <span className="min-w-0 flex-1 truncate text-sm" title={attachment.name}>
                   {attachment.name}
                 </span>
@@ -282,11 +295,11 @@ export function NewNoteModal({
             ) : (
               <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
                 <Paperclip className="h-4 w-4" />
-                Add PDF or Word document
+                Add a photo or document
               </Button>
             )}
             <p className="text-xs text-muted-foreground">
-              PDF, DOC, or DOCX · up to {maxAttachmentSize(usesCloudNotes(mode)) / (1024 * 1024)} MB ·{" "}
+              Photo, PDF, Word or PowerPoint · up to {maxAttachmentSize(usesCloudNotes(mode)) / (1024 * 1024)} MB ·{" "}
               {usesCloudNotes(mode) ? "stored in your account" : "stored on this device"}
             </p>
           </div>

@@ -19,7 +19,14 @@ const LIST_LIMIT = 500;
 // Keep these rules in sync with src/lib/note-attachments.ts (the SWA API deploys on its own,
 // so it cannot import from the app source).
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx"];
+const IMAGE_TYPES = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+};
+const ATTACHMENT_EXTENSIONS = [".pdf", ".doc", ".docx", ".ppt", ".pptx", ...Object.keys(IMAGE_TYPES)];
 const CATEGORIES = ["Azure Services", "Algorithms", "Databases", "General Study"];
 const MAX_FOLDER_NAME = 30;
 const FOLDER_NAME_RE = /^[\p{L}\p{N} &_.,'()+-]+$/u;
@@ -71,8 +78,16 @@ function safeFileName(name) {
 
 function hasExpectedSignature(buffer, extension) {
   if (extension === ".pdf") return buffer.subarray(0, 4).toString("latin1") === "%PDF";
-  if (extension === ".docx") return buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK" zip container
-  if (extension === ".doc") {
+  if (extension === ".docx" || extension === ".pptx") return buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK" zip container
+  if (extension === ".png") return buffer.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  if (extension === ".jpg" || extension === ".jpeg") {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (extension === ".gif") return buffer.subarray(0, 4).toString("latin1") === "GIF8";
+  if (extension === ".webp") {
+    return buffer.subarray(0, 4).toString("latin1") === "RIFF" && buffer.subarray(8, 12).toString("latin1") === "WEBP";
+  }
+  if (extension === ".doc" || extension === ".ppt") {
     return buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0; // OLE2
   }
   return false;
@@ -86,7 +101,7 @@ function parseAttachment(raw) {
   const dot = name.lastIndexOf(".");
   const extension = dot >= 0 ? name.slice(dot).toLowerCase() : "";
   if (!ATTACHMENT_EXTENSIONS.includes(extension)) {
-    throw new HttpError(400, "Choose a PDF or Word document (.doc or .docx).");
+    throw new HttpError(400, "Choose a PDF, Word, PowerPoint or image file (.pdf, .doc, .docx, .ppt, .pptx, .png, .jpg, .gif or .webp).");
   }
 
   const match = /^data:[^;,]*(?:;[^;,]*)*;base64,([A-Za-z0-9+/=\s]+)$/.exec(
@@ -97,7 +112,7 @@ function parseAttachment(raw) {
   const bytes = Buffer.from(match[1], "base64");
   if (bytes.length === 0) throw new HttpError(400, "Attachment is empty.");
   if (bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new HttpError(413, "This file is too large. Choose a document under 10 MB.");
+    throw new HttpError(413, "This file is too large. Choose a file under 10 MB.");
   }
   if (!hasExpectedSignature(bytes, extension)) {
     throw new HttpError(400, "The file contents do not match its type.");
@@ -227,7 +242,8 @@ function createNotesService(supabase) {
         const { error } = await supabase.storage
           .from(BUCKET)
           .upload(attachmentPath, note.attachment.bytes, {
-            contentType: "application/octet-stream",
+            // Images keep their real type so browsers can show them; documents stay generic (download only).
+            contentType: IMAGE_TYPES[note.attachment.extension] ?? "application/octet-stream",
             upsert: false,
           });
         if (error) throw error;
