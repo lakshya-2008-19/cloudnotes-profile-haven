@@ -83,3 +83,14 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Hosting somewhere other than Azure (for example ByteXL Nimbus)
+
+`nimbus/server.mjs` is a small dependency-free Node server. It serves the built site (`dist/client`) and forwards every `/api/*` request to the CloudNotes API that runs on Azure, so accounts, notes and reminders keep working from the other address.
+
+```bash
+npm install
+npm run build
+PORT=3000 node nimbus/server.mjs      # UPSTREAM=<azure site url> to point at a different API
+```
+
